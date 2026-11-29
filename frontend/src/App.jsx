@@ -17,6 +17,7 @@ import Marketplace from './pages/Marketplace';
 import Seller from './pages/Seller';
 import Addresses from './pages/Addresses';
 import ProductModeration from './pages/ProductModeration';
+import InternalSales from './pages/InternalSales';
 import { AccountDemo, DemoProfile } from './pages/AccountDemo';
 import { AuthProvider, RequireAuth } from './auth/AuthContext';
 // import SellerDashboard from './pages/SellerDashboard'; // placeholder
@@ -38,6 +39,7 @@ function App() {
           <Route path="/seller" element={<RequireAuth><Seller /></RequireAuth>} />
           <Route path="/addresses" element={<RequireAuth><Addresses /></RequireAuth>} />
           <Route path="/admin/products" element={<RequireAuth><ProductModeration /></RequireAuth>} />
+          <Route path="/internal/sales" element={<RequireAuth><InternalSales /></RequireAuth>} />
           {/* Buying requires a session: guests are redirected to sign in. */}
           <Route path="/cart" element={<RequireAuth><Cart /></RequireAuth>} />
           <Route path="/checkout" element={<RequireAuth><RequirePurchase><Checkout /></RequirePurchase></RequireAuth>} />

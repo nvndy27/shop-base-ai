@@ -1,103 +1,70 @@
-> Phạm vi cập nhật 29/10/2026: [REQUIREMENTS](REQUIREMENTS.md) là chuẩn nghiệm thu hiện hành; [ROADMAP](ROADMAP.md) quy định mốc C0–C6. Tài liệu bên dưới mô tả thiết kế/mã marketplace trước khi đổi phạm vi, chưa phải đặc tả triển khai module nội bộ. Caption AI ngoài phạm vi. Các bảo vệ dữ liệu, quyền và bí mật hiện có vẫn phải giữ; cập nhật chi tiết phần liên quan trong từng mốc.
+# API bán hàng nội bộ
 
-# Hợp đồng API
+Nguồn: [REQUIREMENTS](REQUIREMENTS.md), [SALES_DESIGN](SALES_DESIGN.md). C1 và C2 có API implementation; C3–C5 là hợp đồng dự kiến. Bản API marketplace/identity cũ: [API-marketplace-baseline](API-marketplace-baseline.md); không dùng endpoint checkout/COD cho sales.
 
-Prefix `/api/v1`; bảng dưới là contract chung. Chỉ lát cắt M1 ở cuối tài liệu đã có implementation cục bộ; các endpoint khác chưa chạy. Request JSON có schema allowlist, response DTO không trả entity DB nguyên vẹn. Các mutation lấy actor từ phiên; không tin buyer_id/sender_id/role trong body. UUID opaque không thay authz.
+## API C1 đã có mã
 
-Cập nhật 03/10: `/products`, `/products/:ASIN`, `/catalog/categories`, `/search`, `/search/suggestions` đã triển khai cho catalog nguồn Amazon qua Supabase/Elastic. Đây là metadata nguồn, chưa phải hàng có SKU/kho được duyệt của marketplace. Tham số/DTO/giới hạn và kết quả thật tại [CATALOG_API](CATALOG_API.md).
-
-Cập nhật D032: đã viết `/marketplace/products`, `/marketplace/search`, `/cart`, `/checkout/quote`, `/orders`, seller products/variants/inventory/orders/images và admin products cho luồng COD môn học. Đây là implementation cục bộ, migration mới **chưa apply cloud**, không đồng nhất với catalog ASIN cũ. Body/DTO, giới hạn, cấu hình và checks tại [COURSE_COMMERCE](COURSE_COMMERCE.md).
-
-Cập nhật D036 (chat lát cắt 1): đường dẫn thật là `/chat/conversations` (khác `/conversations` trong bảng contract bên dưới). `GET /chat/conversations?limit=`, `POST /chat/conversations` (`shop_id`, tuỳ chọn `context_product_id`/`context_order_id`), `GET /chat/conversations/:id?before_seq=&limit=`, `POST /chat/conversations/:id/messages` (`body`, `client_message_id`), `POST /chat/conversations/:id/read` (`up_to_seq`). Mọi route cần bearer token; DTO không trả `buyer_id`/`sender_id`, chỉ `mine` và `counterpart_name`. Phân trang bằng `seq` tăng dần, không dùng created_at. `message_send` chỉ nhận `body` là string (object/array/số bị từ chối 422 tại BFF và 22023 tại RPC). Shop bị đóng hoặc tạm ngưng chỉ chặn gửi mới; cả hai phía vẫn đọc được lịch sử và luồng vẫn hiện trong danh sách. Chưa có attachment/report/block/realtime.
-
-## Endpoint
-
-| Method/path | Quyền và hành vi |
-|---|---|
-| GET /products, /products/:id | Public projection; published + shop active |
-| GET /search?q=&category=&min=&max=&sort=&cursor= | Validate query, limit tối đa đề xuất 40, query server Elastic |
-| GET/PATCH /me | Chính chủ; không sửa role/status/identity qua profile |
-| GET /me/purchase-eligibility | Đã triển khai: bearer Auth hợp lệ, profile active, Auth xác nhận SĐT; 403 PHONE_REQUIRED nếu thiếu |
-| GET/POST/PATCH/DELETE /me/addresses | Chính chủ, field allowlist |
-| GET /cart; PUT /cart/items/:variantId; DELETE item | Chính chủ; quantity hợp lệ, giá chưa chốt |
-| POST /checkout/quote | Định giá lại server, quote có expiry/version |
-| POST /orders | Checkout có idempotency; body chứa SKU/quantity/address/payment method |
-| GET /orders; GET /orders/:id | Buyer parent; không suy ra shop được xem cả parent |
-| POST /orders/:id/cancel | Buyer đúng owner; rule theo từng suborder, không PATCH state tùy ý |
-| POST /orders/:id/payment-attempts | Owner, amount lấy order; retry không tạo charge trùng |
-| POST /payments/webhooks/:provider | Xác thực provider signature, không user session; inbox/dedupe |
-| POST /shop-applications | Đã xác minh; không tự active shop |
-| GET/POST/PATCH /seller/shops/:shopId/products | Membership/permission; shop scope bắt buộc |
-| POST /seller/shops/:shopId/products/:id/submit | Kiểm sản phẩm đầy đủ và điều kiện duyệt |
-| POST /seller/shops/:shopId/inventory-adjustments | Permission kho, movement audit, không sửa reserved trực tiếp |
-| GET /seller/shops/:shopId/orders | Chỉ suborder shop |
-| POST /seller/shops/:shopId/orders/:id/transitions | Transition allowlist + actor; optimistic version |
-| POST /assets/upload-intents; POST /assets/:id/finalize | Owner/purpose; kiểm bytes sau upload trước dùng |
-| POST /seller/shops/:shopId/caption-jobs | Owner assets, permission, quota, idempotency |
-| GET /caption-jobs/:id; POST /caption-jobs/:id/accept | Shop scope; accept version hợp lệ, không publish |
-| POST /conversations; GET /conversations/:id/messages | Backend tạo membership hợp lệ; cursor chat |
-| POST /conversations/:id/messages | Sender session; membership/block/rate limit/attachment |
-| POST /reports | Chủ thể đang đăng nhập, target hợp lệ, không lộ dữ liệu target |
-| POST /admin/shops/:id/decision; /admin/products/:id/decision | Moderator permission + MFA nếu policy yêu cầu + lý do/audit |
-| POST /admin/users/:id/status | Quyền quản lý user, chống tự nâng quyền/cấm khóa admin cuối |
-| POST /finance/refunds | Scope finance, amount còn refundable, provider và idempotency |
-
-Auth Google/phone dùng SDK Auth, không viết endpoint thu mật khẩu Google. Payout chưa thuộc MVP.
-
-## Quote và idempotency
-
-Quote server trả breakdown từng shop, items/version, subtotal/shipping/discount/total, expires_at; order creation revalidate giá/kho. Quote token là tham chiếu được ký/lưu server, không chấp nhận breakdown client như nguồn tiền. Giá đổi thì trả PRICE_CHANGED để người mua xem và xác nhận lại.
-
-Header `Idempotency-Key` ở order/payment/refund/caption. Scope theo actor + operation, lưu request hash và result trong DB với unique constraint; cùng key/body trả lại result, khác body trả 409. Đồng thời/in-progress có response rõ, không chạy side effect lại. Retention idempotency chốt theo retry window provider, không chỉ cache RAM.
-
-## Lỗi và phân trang
-
-Envelope lỗi: `{ "error": { "code": "...", "message": "...", "request_id": "...", "fields": {} } }`. Không chứa stack/token/PII. 401 unauthenticated, 403 denied, 404 tài nguyên không tồn tại/không được tiết lộ, 409 conflict, 422 validation, 429 rate limit + retry-after, 503 provider unavailable.
-
-Code trọng yếu: OUT_OF_STOCK, PRICE_CHANGED, INVALID_TRANSITION, SHOP_SUSPENDED, PAYMENT_PENDING, CAPTION_UNAVAILABLE, RATE_LIMITED. Cursor opaque bound query/sort; message pagination bằng created_at+id để ổn định. Không trả count/aggregation từ dữ liệu riêng cho người không có quyền.
-
-## Chi tiết implementation M1 — frontend cần review đồng bộ
-
-Giữ nguyên method/path trong bảng, không thay hợp đồng đã định nghĩa. Các field/response dưới đây bổ sung phần chi tiết chưa có ở baseline; nguồn schema thực là `packages/contracts/src/index.ts`. Chưa có endpoint auth tùy chỉnh. Backend M1 yêu cầu bearer access token Supabase; không nhận cookie.
-
-| Endpoint | JSON request | Response thành công |
-|---|---|---|
-| GET /me | Không body | `{user_id, display_name, status:"active"}` |
-| PATCH /me | `{display_name}` (trim, 1–100 ký tự) | Cùng DTO GET /me |
-| GET /me/addresses | Không body | `{items: Address[]}`; chỉ chính chủ, order created_at/id |
-| POST /me/addresses | AddressInput | 201, Address |
-| PATCH /me/addresses | `{id, ...field địa chỉ muốn đổi}`; ít nhất một field | Address |
-| DELETE /me/addresses | `{id}` | 204, body rỗng |
-| GET /me/shops | Không nhận owner/role từ client; membership active của actor | `{items:[{id,name,slug,status}]}`, no-store |
-| POST /shop-applications | `{name, slug}` | 201, `{id,name,slug,status:"pending"}` |
-| POST /admin/shops/:id/decision | `{decision,reason}` | `{id,name,slug,status}` |
-
-`AddressInput`: `recipient_name`, `phone` (E.164), `address_line`, `ward`, `district`, `province` và `is_default` (tùy chọn khi tạo, mặc định false). Address trả cùng field và `id`, không trả `user_id`. PATCH không tự thêm giá trị mặc định cho field bị bỏ qua. Chọn default mới bỏ default cũ cùng transaction; xóa default không tự chọn địa chỉ khác.
-
-`decision`: active/rejected/suspended/closed. Reason 3–500 ký tự; JWT AAL2/MFA bắt buộc. Transition: pending→active/rejected; active→suspended/closed; suspended→active/closed. Không tự duyệt shop của moderator. Field owner/status/role/granted_by ngoài schema bị từ chối, không âm thầm bỏ qua.
-
-Lỗi M1 bổ sung vào envelope chung: UNAUTHENTICATED (401), ACCOUNT_INACTIVE / IDENTITY_UNVERIFIED / FORBIDDEN (403), NOT_FOUND (404), CONFLICT / INVALID_TRANSITION (409), VALIDATION_ERROR (422), SERVICE_UNAVAILABLE (503). UUID địa chỉ người khác và UUID không tồn tại đều 404; list không tiết lộ số lượng dữ liệu của người khác.
-
-Tối đa 16 KiB JSON mỗi mutation; nhận application/json, không raw entity hoặc query DSL. Response private có Cache-Control no-store và X-Request-Id trùng request_id lỗi. Chỉ Origin đúng APP_ORIGIN; bearer client không có Origin được phép. Không bật cross-origin credentials/preflight wildcard. Endpoint ngoài lát cắt M1 trả 404, không giả thành công.
-
-**Chưa hỗ trợ M1:** avatar_asset_id (phụ thuộc pipeline asset), member administration, user status admin endpoint, pagination địa chỉ. Frontend callback/refresh/logout đã có mã SDK nhưng chưa E2E bằng provider/phiên thật; xem AUTH_INTEGRATION. `/auth/callback` là route frontend, không phải endpoint API mới. Giữ bearer/no-cookie và DTO/method/path M1. Mọi mở rộng cần schema/tests và thông báo frontend trước; không coi phần còn thiếu là thay đổi đã được duyệt.
-
-
-## Sales C1 — hợp đồng hiện hành
-
-Prefix `/api/v1/sales`, bốn resource `categories`, `products`, `customers`, `warehouses`.
+Prefix `/api/v1/sales`, resource `categories`, `products`, `customers`, `warehouses`. Handler `apps/web/src/server/sales/http.ts`, schema `contracts.ts`, adapter `supabase.ts`; route Next dùng catch-all `apps/web/src/app/api/v1/[...segments]/route.ts`.
 
 | Method/path | Input | Output |
 |---|---|---|
-| GET /{resource} | page 1..100000 default 1; page_size 1..100 default 20 | `{items: Row[], page, page_size}`, thứ tự created_at,id ổn định |
+| GET /{resource} | page 1..100000 mặc định 1; page_size 1..100 mặc định 20 | `{items: Row[], page, page_size}`; thứ tự created_at,id ổn định |
 | GET /{resource}/{uuid} | Không body/query | Row |
-| POST /{resource} | Create DTO | Row, HTTP 201 |
-| PUT /{resource}/{uuid} | DTO đầy đủ, thay thế trường nghiệp vụ | Row, HTTP 200 |
-| PATCH /{resource}/{uuid}/active | `{is_active:boolean}` duy nhất | Row |
-| DELETE /{resource}/{uuid} | Không body/query | `{id}`, HTTP 200; FK chặn xóa |
+| POST /{resource} | DTO create | Row, HTTP 201 |
+| PUT /{resource}/{uuid} | DTO đầy đủ | Row, HTTP 200 |
+| PATCH /{resource}/{uuid}/active | `{is_active:boolean}` | Row |
+| DELETE /{resource}/{uuid} | Không body/query | `{id}`, HTTP 200; constraint chặn tham chiếu hiện có |
 
-DTO create/update: categories `{code,name,description?}`; products `{sku,category_id,name,description?,unit,current_price}`; customers `{code,full_name,phone,email?,address}`; warehouses `{code,name,address}`. Customer code bất biến sau tạo. Description/email thiếu hoặc trống lưu NULL; trường khác bắt buộc. Không nhận role/owner/id/timestamp/is_active trong DTO thường. Chuẩn hóa mã/phone/email/NFC và giới hạn theo REQUIREMENTS §3.3/4, contract `server/sales/contracts.ts`. Row trả các trường bảng tương ứng cộng id/is_active/created_at/updated_at; current_price JSON number nằm dưới MAX_SAFE_INTEGER. Không có tổng đơn ở C1.
+DTO create/update:
 
-JSON body tối đa 16 KiB, Content-Type application/json. Query lặp hoặc trường lạ 422; UUID sai 422. Authorization Bearer Supabase bắt buộc; Origin nếu có phải khớp APP_ORIGIN. Kiểm role trong DB từ sales.staff. Error envelope `{error:{code,message,fields?,request_id}}`, no-store. 401 thiếu/sai phiên; 403 FORBIDDEN thiếu/quyền đã thu hồi; 404 NOT_FOUND ID/endpoint không có; 422 VALIDATION_ERROR trường sai (body có fields); 409 DUPLICATE mã/SKU/phone; 409 REFERENCE_CONFLICT FK; 409 CONFLICT category inactive hoặc sửa customer code. 503 SERVICE_UNAVAILABLE khi cấu hình/dịch vụ lỗi, không trả dữ liệu giả. Không echo lỗi SQL hoặc PII. Danh sách rỗng trả items=[]; chưa có tìm kiếm Elastic ở C1.
+- categories: `{code,name,description?}`.
+- products: `{sku,category_id,name,description?,unit,current_price}`.
+- customers: `{code,full_name,phone,email?,address}`; code bất biến sau tạo.
+- warehouses: `{code,name,address}`.
 
-Ma trận quyền và hợp đồng C2–C4: [SALES_DESIGN](SALES_DESIGN.md). API dự kiến, chưa triển khai: inventory phân bổ/chi tiết/phân trang và POST movements nhận warehouse_id/product_id/type/delta/reason/request_key; orders CRUD nháp nhận customer_id/warehouse_id/recipient/lines(product_id,quantity), không nhận giá/tổng; POST refresh-prices, confirm, complete, cancel. Tất cả dùng transaction/row locks; 409 thiếu tồn, trạng thái sai, retry khác nội dung; snapshot và tổng do server tính. Không dùng API marketplace thay các endpoint này.
+Field khác bắt buộc; description/email thiếu hoặc trống lưu NULL. Không nhận role/owner/id/timestamp/is_active trong DTO thường. Row gồm field bảng, id/is_active/created_at/updated_at; giá hiện tại là JSON number trong giới hạn safe integer. Chuẩn hóa/độ dài theo REQUIREMENTS §3.3–4. Không có tổng đơn hay tìm kiếm Elastic sales ở C1.
+
+## Xác thực, quyền và lỗi
+
+Bearer Supabase bắt buộc trong implementation hiện tại, server Auth.getUser và RPC `public.sales_api` dùng JWT người dùng. Role lấy từ `sales.staff`, không metadata/shop. Ma trận C1 ở SALES_DESIGN. Auth không bắt buộc theo đề bài không cho phép bỏ bảo vệ đang có.
+
+Mutation JSON tối đa 16 KiB, Content-Type application/json, strict allowlist. Query lặp/trường lạ/UUID sai trả 422. Origin nếu có phải khớp APP_ORIGIN. Response private `Cache-Control: no-store`, `X-Request-Id`; lỗi `{error:{code,message,fields?,request_id}}`, không echo SQL/PII/secret.
+
+| HTTP | Mã/hành vi C1 |
+|---|---|
+| 401 | UNAUTHENTICATED, thiếu/sai phiên |
+| 403 | FORBIDDEN, Origin/quyền không hợp lệ hoặc staff thu hồi |
+| 404 | NOT_FOUND, ID/endpoint không tồn tại |
+| 409 | DUPLICATE mã/SKU/phone; REFERENCE_CONFLICT FK; CONFLICT category inactive hoặc sửa customer code |
+| 422 | VALIDATION_ERROR; khả năng trả field detail phải kiểm khi nghiệm thu UI |
+| 503 | SERVICE_UNAVAILABLE, cấu hình/dịch vụ lỗi; không trả dữ liệu giả |
+
+Danh sách rỗng là `items=[]`, không được biến lỗi dịch vụ thành rỗng. C1 hiện chỉ có FK products → categories; FK tồn/đơn chưa tồn tại, không tuyên bố xóa/ngừng đã được bảo vệ cho các phần tương lai.
+
+## API C2 đã có mã
+
+| Method/path | Input | Output |
+|---|---|---|
+| GET `/inventory` | `page`, `page_size`, `warehouse_id?`, `product_id?` | `{items, page, page_size, total}`; item gồm kho, sản phẩm, quantity, updated_at |
+| POST `/inventory` | `{warehouse_id,product_id}` | `{inventory,created}`; HTTP 201 khi mới phân bổ, 200 nếu cặp đã có |
+| DELETE `/inventory` | `{warehouse_id,product_id}` | `{deleted:true}`; chỉ khi tồn 0 và chưa có ledger |
+| GET `/inventory/movements` | `page`, `page_size`, `warehouse_id?`, `product_id?`, `from?`, `to?` | `{items, page, page_size, total}`; thứ tự occurred_at/id giảm dần |
+| POST `/inventory/movements` | `{warehouse_id,product_id,movement_type,quantity_delta,reason,request_key}` | `{movement,replayed}`; loại `IN`, `OUT`, `ADJUSTMENT` |
+
+Reason được NFC, trim và gộp khoảng trắng ở server/DB. IN phải delta dương, OUT phải âm, ADJUSTMENT khác 0; không nhận số lẻ, 0 hoặc vượt INTEGER. Gửi lại cùng `request_key` và cùng nội dung chuẩn hóa trả lại movement cũ với `replayed:true`; khác kho/sản phẩm/loại/delta/reason trả 409. Quantity và ledger thay đổi trong cùng transaction; client không được ghi quantity trực tiếp. Manager có toàn quyền, warehouse được đọc và thao tác inventory/ledger qua RPC; sales chỉ đọc. Direct table DML bị thu hồi.
+
+Lỗi nghiệp vụ C2 trả HTTP 409: `IDEMPOTENCY_CONFLICT`, `WAREHOUSE_INACTIVE`, `WAREHOUSE_IN_USE`, `PRODUCT_INACTIVE`, `INVENTORY_NOT_ALLOCATED`, `INSUFFICIENT_STOCK`, `INVENTORY_OVERFLOW`, `INVENTORY_NOT_EMPTY`, `INVENTORY_HAS_HISTORY`. ID không tồn tại trả 404; input sai trả 422.
+
+## Hợp đồng C3–C5 cần triển khai, chưa phải endpoint đã có
+
+| Mốc | Thao tác | Bất biến bắt buộc |
+|---|---|---|
+| C3 | CRUD nháp/dòng, đổi khách/người nhận, chủ động refresh-prices | Chỉ nhận sản phẩm/lượng, không nhận giá/tổng; snapshot nguồn, ít nhất một dòng; không giữ/trừ tồn |
+| C4 | Confirm, complete, cancel | Transaction toàn bộ, khóa nội dung từ CONFIRMED, trừ/hoàn một lần; kiểm active và đủ mọi dòng; không nhận trạng thái tùy ý qua update |
+| C5 | Search sản phẩm/khách/đơn, phân trang/mở detail | Group/query allowlist, phone chuẩn hóa, ưu tiên mã chính xác; detail DB; lỗi ES báo dịch vụ, không ảnh hưởng nghiệp vụ |
+
+Chốt method/path, DTO, response, mã lỗi và quyền trong milestone tương ứng trước khi làm UI; không ghi các tên đề xuất thành API đang chạy. Tổng tiền dự kiến decimal string, tính NUMERIC/BigInt từ snapshot dòng. SALE/CANCEL request_key server cấp riêng từng biến động; thao tác kho thủ công client giữ key khi retry. Cùng key khác nội dung chuẩn hóa (gồm reason theo SALES_DESIGN) trả 409.
+
+## Bằng chứng
+
+C1/C2 handler/SQL có kiểm PGlite và PostgreSQL 17.11; Supabase local Auth/JWT/PostgREST runner đã kiểm BFF, RPC, role allow/deny, direct DML và rollback (38/38). Hosted endpoint và UI bằng trình duyệt chưa kiểm. Xem [TESTING](TESTING.md). Không coi API marketplace là bằng chứng API sales hoàn thành.

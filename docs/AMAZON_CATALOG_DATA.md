@@ -1,3 +1,5 @@
+> **Phạm vi lịch sử — cập nhật 08/11/2026:** tài liệu này phục vụ mã/tích hợp trước khi đổi sang bán hàng nội bộ. Không dùng làm roadmap hiện hành hoặc bằng chứng đạt KT01–KT28. Xem [REQUIREMENTS](REQUIREMENTS.md), [ROADMAP](ROADMAP.md) và [TESTING](TESTING.md). Kết quả/cấu hình bên dưới chỉ đúng theo lần kiểm được ghi; không tự chạy lại script, migration hay thao tác cloud.
+
 # Catalog Amazon cho dự án môn học
 
 Đã tải mẫu **20.000 metadata sản phẩm** từ Amazon Reviews 2023 / McAuley Lab. Đây là một phần của bộ nguồn, không phải toàn bộ Amazon Reviews 2023, không phải mẫu ngẫu nhiên.

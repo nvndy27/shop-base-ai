@@ -1,22 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { accountDestination, saveSignupIntent } from '../../frontend/src/auth/onboarding.js';
+import { accountDestination, loginDestination } from '../../frontend/src/auth/onboarding.js';
+
+describe('password auth return destination', () => {
+  const origin = 'http://localhost:5175';
+
+  it('preserves the protected path, query and anchor', () => {
+    expect(loginDestination('/internal/sales?tab=products#filters', origin))
+      .toEqual({ pathname: '/internal/sales', search: '?tab=products', hash: '#filters' });
+  });
+
+  it.each([undefined, 'https://elsewhere.test', '//elsewhere.test', '/\\elsewhere.test', '/a/..//elsewhere.test', '//'])
+    ('falls back to the profile for missing or invalid destinations (%s)', returnTo => {
+      expect(loginDestination(returnTo, origin)).toBe('/profile');
+    });
+});
 
 describe('signup onboarding preference', () => {
-  it('routes seller signup to the shop section but never passes a role or resource identifier', () => {
-    const backing = new Map();
-    const storage = { getItem: key => backing.get(key), setItem: (key, value) => backing.set(key, value) };
-    saveSignupIntent('signup', 'seller', storage);
-    expect(accountDestination(storage)).toBe('/profile#shop');
-    expect([...backing.values()]).toEqual(['seller']);
-    saveSignupIntent('login', 'seller', storage);
-    expect(accountDestination(storage)).toBe('/profile');
-    saveSignupIntent('signup', 'buyer', storage);
-    expect(accountDestination(storage)).toBe('/profile');
+  it('honors the saved destination of a legacy seller signup', () => {
+    const saved = new Map([['shopbase-signup-intent', 'seller']]);
+    expect(accountDestination({ getItem: key => saved.get(key) })).toBe('/profile#shop');
   });
   it('rejects arbitrary destinations and still works when optional storage is blocked', () => {
     expect(accountDestination({ getItem: () => 'https://untrusted.invalid' })).toBe('/profile');
-    const blocked = { getItem: () => { throw new Error('Blocked'); }, setItem: () => { throw new Error('Blocked'); } };
-    expect(() => saveSignupIntent('signup', 'seller', blocked)).not.toThrow();
+    const blocked = { getItem: () => { throw new Error('Blocked'); } };
     expect(accountDestination(blocked)).toBe('/profile');
   });
 });

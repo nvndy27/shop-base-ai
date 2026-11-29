@@ -1,5 +1,7 @@
 # Nguồn tham chiếu
 
+Nguồn nghiệp vụ hiện hành: [REQUIREMENTS](REQUIREMENTS.md), [file CSDL gốc](reference/csdl-requirements.docx), SHA-256 trong REQUIREMENTS. Lựa chọn triển khai theo [DECISIONS](DECISIONS.md), tiến độ theo [ROADMAP](ROADMAP.md). Nguồn nhà cung cấp bên dưới chỉ tham khảo kỹ thuật; mục AI/payment/marketplace không bổ sung phạm vi mới, không phải hướng dẫn tiếp tục M0–M7.
+
 Đọc đối chiếu ngày 01/10/2026. Những kiến trúc, hạn mức và roadmap trong bộ này là đề xuất của dự án; không phải yêu cầu bắt buộc từ nhà cung cấp. Khi triển khai cần kiểm tra SDK/provider docs theo phiên bản đang dùng.
 
 | Nguồn chính thức | Nội dung áp dụng |

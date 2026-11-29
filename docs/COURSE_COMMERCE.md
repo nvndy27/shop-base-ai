@@ -1,3 +1,5 @@
+> **Phạm vi lịch sử — cập nhật 08/11/2026:** tài liệu này phục vụ mã/tích hợp trước khi đổi sang bán hàng nội bộ. Không dùng làm roadmap hiện hành hoặc bằng chứng đạt KT01–KT28. Xem [REQUIREMENTS](REQUIREMENTS.md), [ROADMAP](ROADMAP.md) và [TESTING](TESTING.md). Kết quả/cấu hình bên dưới chỉ đúng theo lần kiểm được ghi; không tự chạy lại script, migration hay thao tác cloud.
+
 # Luồng thương mại cho dự án môn học — 03/10/2026
 
 ## Phạm vi và trạng thái

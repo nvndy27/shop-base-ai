@@ -2,7 +2,11 @@
 
 ## Mục tiêu và điểm vào
 
-Xây sàn thương mại điện tử nhiều shop, tiếng Việt, tối giản theo `docs/DESIGN.md`, dùng Supabase và Elasticsearch, hỗ trợ mô hình tạo caption từ ảnh của chủ dự án.
+Xây hệ thống quản lý bán hàng nội bộ cho một công ty theo `docs/REQUIREMENTS.md` (baseline CSDL), tiếng Việt, VND nguyên, Supabase PostgreSQL và Elasticsearch. Khách hàng độc lập tài khoản; một đơn xuất từ một kho; tám bảng nghiệp vụ và KT01–KT28 là chuẩn nghiệm thu. `docs/ROADMAP.md` dùng mốc C0–C6. Marketplace nhiều shop, chat và caption AI là phạm vi cũ, không phát triển tiếp nếu chưa được giao.
+
+Thứ tự nguồn: REQUIREMENTS cho nghiệp vụ → DECISIONS cho lựa chọn triển khai đã ghi nhận → ROADMAP cho tiến độ → SALES_DESIGN/API cho thiết kế và hợp đồng. Tài liệu `*-marketplace-baseline.md` và roadmap trong `docs/reference/` chỉ là lịch sử. Khi phát hiện mâu thuẫn, ghi rõ và xử lý trước phần phụ thuộc; không tự sửa requirements nguồn.
+
+`docs/ERD.md` là sơ đồ tham chiếu từ requirements và migrations, không chứng minh schema đã được áp dụng lên một môi trường. Khi sửa DB, đối chiếu chuỗi migration và rà history trên DB dev biệt lập trước khi apply.
 
 Đọc README và `docs/ROADMAP.md` khi bắt đầu. Codex đọc thêm `CODEX.md`. Claude Code đọc `CLAUDE.md`. Sau đó chỉ đọc tài liệu phục vụ nhiệm vụ: FEATURES cho nghiệp vụ, DATABASE cho dữ liệu, INTEGRATIONS/API cho adapter, SECURITY/TESTING cho kiểm tra. Quy tắc tại đây là nguồn chung; file dành cho công cụ chỉ bổ sung, không lặp hoặc làm yếu quy tắc chung.
 
@@ -17,14 +21,19 @@ Xây sàn thương mại điện tử nhiều shop, tiếng Việt, tối giản
 
 ## Bất biến bảo mật
 
-- PostgreSQL là nguồn chính; Elasticsearch chỉ là chỉ mục tìm kiếm dữ liệu công khai.
+- PostgreSQL là nguồn nghiệp vụ duy nhất. Elasticsearch có ba index sales nội bộ cho products/customers/orders theo REQUIREMENTS §6; tách khỏi index catalog công khai, chỉ BFF/worker có quyền truy cập và credentials tối thiểu riêng. Không đưa PII vào index công khai, không cho browser truy cập Elastic trực tiếp; không index token, chat hoặc dữ liệu ngoài allowlist. Quy tắc này cho phép thiết kế/triển khai C5 trong môi trường dev được phép, không cho phép tự xuất dữ liệu thật sang dịch vụ khác.
+- DRAFT không giữ/trừ tồn; CONFIRMED trừ tồn kho đã chọn và ghi SALE đúng một lần; COMPLETED không trừ thêm; hủy CONFIRMED hoàn kho gốc và ghi CANCEL đúng một lần; không hủy COMPLETED hoặc mở lại CANCELLED.
+- Đơn ít nhất một dòng, không trùng sản phẩm; snapshot tên/giá/người nhận không tự đổi theo dữ liệu nguồn. Đổi khách/lấy giá mới là thao tác rõ ràng khi DRAFT. Sau CONFIRMED khóa khách/người nhận/kho/dòng/giá. Tổng tính chính xác từ dòng, không lưu cột tổng riêng.
+- Inventory khóa ghép kho–sản phẩm, không âm; ledger không sửa/xóa. Mọi thay đổi tồn và lịch sử cùng transaction, dùng khóa hàng có thứ tự ổn định, UNIQUE và request_key; cùng khóa/nội dung trả kết quả cũ, khác nội dung báo xung đột. Xác nhận thiếu một dòng phải rollback cả đơn. RPC sửa nhiều đơn trong một transaction phải khóa tất cả order ID theo thứ tự UUID trước khi đổi dòng và xử lý retry deadlock.
+- Chuẩn hóa mã/SKU, phone +84, NFC/email theo REQUIREMENTS §3.3 tại backend và DB; mã/SKU/phone UNIQUE kể cả inactive. FK lịch sử RESTRICT/NO ACTION; không cascade xóa lịch sử. Kho ngừng khi tồn bằng 0 và không còn đơn DRAFT/CONFIRMED; dữ liệu inactive chặn xác nhận mới, không chặn hoàn tất/hủy đơn đã xác nhận.
 - Mọi thao tác theo tài nguyên kiểm tra chủ thể, quyền và trạng thái tại server. Không chỉ ẩn nút ở UI.
-- Giá, phí, giảm giá, tồn kho, trạng thái thanh toán và quyền quản trị không do client quyết định.
+- Giá dòng lấy từ sản phẩm ở server, không cho sửa tay; tổng, tồn, trạng thái đơn và quyền không do client quyết định. Không áp giới hạn giá/quantity cũ của marketplace vào sales. Trần triển khai xem SALES_DESIGN, không sửa nghĩa requirements.
 - Browser không nhận service-role/secret Supabase, Elastic API key, payment secret hoặc caption token.
 - Dữ liệu riêng bật RLS và có test allow/deny. Không tắt RLS để sửa lỗi.
 - Không dùng user_metadata có thể tự sửa để cấp quyền. Không mass-assign role/status/owner từ payload.
 - Giao dịch nhiều bước phải nguyên tử hoặc có trạng thái bù trừ rõ ràng; side effect có idempotency.
-- Caption chỉ là bản nháp có người bán duyệt. Không tự sinh thương hiệu, chất liệu, chứng nhận hoặc công dụng không có dữ liệu xác nhận.
+- Auth/phân quyền là mở rộng của đề bài nhưng phải giữ bảo vệ server/RLS của code hiện có. Không bắt khách có tài khoản, không cấp quyền sales từ shop/user_metadata và không mở API riêng tư chỉ để bỏ bước login.
+- Không tự thêm AI, payment, thuế/giảm giá, chia đơn nhiều kho, giao từng phần, trả hàng sau giao hoặc mua hàng nhà cung cấp. Không chuyển catalog Amazon thành hàng có tồn; seed sales phải được khai báo riêng.
 - Không ghi OTP, token, nội dung chat, thông tin thẻ, địa chỉ hoặc số điện thoại nguyên vẹn vào log.
 
 ## Cách làm việc
@@ -34,7 +43,7 @@ Xây sàn thương mại điện tử nhiều shop, tiếng Việt, tối giản
 3. Tái sử dụng module/component đang có. Validate đầu vào ở server bằng schema; giữ TypeScript strict, không dùng `any` để né kiểu.
 4. Migration bổ sung, có giải thích và đường khôi phục an toàn; không chỉnh migration đã áp dụng. Rà constraint, index, RLS, view và quyền EXECUTE của function.
 5. Thêm test cho bất biến nghiệp vụ và quyền bị ảnh hưởng; không viết test chỉ lặp lại implementation.
-6. Chạy kiểm tra phù hợp. Không tuyên bố pass khi chưa chạy; môi trường thiếu thì nêu điều chưa kiểm chứng.
+6. Chạy kiểm tra phù hợp và ánh xạ mã KT liên quan; ghi expected/actual, môi trường và lệnh. PGlite không thay test PostgreSQL nhiều connection, build/screenshot không thay test RLS hay giao dịch thật. Không tuyên bố pass khi chưa chạy; môi trường thiếu thì nêu điều chưa kiểm chứng.
 7. Cập nhật DECISIONS/ROADMAP nếu trạng thái hoặc quyết định đổi. Không đánh dấu hoàn thành chỉ vì UI hiển thị.
 8. Báo kết quả bằng tiếng Việt: thay đổi, kiểm tra, giới hạn và bước kế tiếp. Comment/identifier trong code dùng tiếng Anh rõ nghĩa.
 

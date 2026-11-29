@@ -41,7 +41,11 @@ export function normalizePhone(input) {
 
 export function normalizeEmail(input) {
   const email = input.trim().toLowerCase();
-  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+  const [localPart, domain, extra] = email.split('@');
+  const domainLabels = domain?.split('.') ?? [];
+  const validLocal = localPart.length <= 64 && localPart.split('.').every(part => /^[a-z0-9!#$%&'*+/=?^_`{|}~-]+$/.test(part));
+  const validDomain = domainLabels.length > 1 && domainLabels.every(label => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label));
+  if (email.length > 254 || extra !== undefined || !validLocal || !validDomain) {
     throw new AuthUiError('Vui lòng nhập địa chỉ email hợp lệ.');
   }
   return email;

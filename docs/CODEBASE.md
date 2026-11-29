@@ -1,61 +1,51 @@
-> Phạm vi cập nhật 29/10/2026: [REQUIREMENTS](REQUIREMENTS.md) là chuẩn nghiệm thu hiện hành; [ROADMAP](ROADMAP.md) quy định mốc C0–C6. Tài liệu bên dưới mô tả thiết kế/mã marketplace trước khi đổi phạm vi, chưa phải đặc tả triển khai module nội bộ. Caption AI ngoài phạm vi. Các bảo vệ dữ liệu, quyền và bí mật hiện có vẫn phải giữ; cập nhật chi tiết phần liên quan trong từng mốc.
+# Codebase hiện có và ranh giới sales
 
-# Cấu trúc codebase
+Đồng bộ 08/11/2026. Không còn là đề xuất bootstrap repository mới. Chuẩn nghiệp vụ [REQUIREMENTS](REQUIREMENTS.md), kế hoạch [ROADMAP](ROADMAP.md), thiết kế [SALES_DESIGN](SALES_DESIGN.md). [Bản marketplace cũ](CODEBASE-marketplace-baseline.md) chỉ tham khảo.
 
-## Stack đề xuất cho repository mới
+## Stack đang giữ
 
-TypeScript strict, Next.js App Router cho web/BFF, React, Tailwind với token riêng, component accessible (ví dụ shadcn/Radix), Zod cho schema; Supabase JS/SSR theo tài liệu hiện hành; PostgreSQL migrations; Elasticsearch REST/client chỉ server; worker TypeScript riêng cho index/caption/outbox; Vitest và Playwright. Dùng pnpm nếu chưa có package manager. Chọn phiên bản stable tương thích khi bootstrap, pin qua lockfile, không viết số version đoán trong đặc tả.
+pnpm workspace, Node >=22.12, pnpm 12.8.1 theo package.json; TypeScript strict, Next.js BFF, Zod, Supabase JS/PostgreSQL/Auth; frontend Vite/React riêng; Vitest/PGlite. Elasticsearch đã có tích hợp catalog cũ, chưa có ba index sales. Không tự đổi stack/lockfile, thêm Tailwind/shadcn/Playwright dependency hoặc tạo app/worker rỗng để khớp sơ đồ đề xuất.
 
-Đây là đề xuất, không phải code đã tồn tại. Nếu repository dùng stack khác thì giữ stack, ghi ADR khi cần điều chỉnh. Chưa cần microservice catalog/order riêng; modular monolith và worker đủ cho MVP. Không đưa model inference nặng vào request web; service Python/FastAPI chỉ khi mô hình của người dùng cần runtime đó.
-
-## Cây dự kiến
+## Bản đồ mã đã kiểm kê
 
 ```text
-AGENTS.md / CLAUDE.md / CODEX.md
-docs/
-apps/
-  web/
-    src/app/                  # routes người mua, seller, admin và API
-    src/components/           # UI dùng chung, không chứa nghiệp vụ giao dịch
-    src/features/             # auth, catalog, cart, checkout, orders, chat, seller, admin
-    src/server/               # authz, services, repositories, adapters
-    src/lib/                  # format, env validation, schema hỗ trợ
-    public/
-  worker/
-    src/jobs/                 # search index, caption, reconciliation
-    src/adapters/
-packages/
-  contracts/                  # request/response schema dùng chung
-  domain/                     # state machine, money, permission, rule thuần
-supabase/
-  migrations/
-  tests/                      # database/RLS allow-deny
-tests/
-  integration/
-  e2e/
+AGENTS.md / CLAUDE.md / CODEX.md     # nguồn chung và hướng dẫn từng công cụ
+apps/web/src/app/api/v1/[...segments]/route.ts  # catch-all BFF
+apps/web/src/server/sales/
+  contracts.ts                    # chuẩn hóa/DTO C1 và phân trang
+  http.ts                         # handler bốn resource C1
+  supabase.ts                     # adapter RPC sales
+frontend/                         # Vite/React hiện có, chưa UI internal
+packages/contracts/               # contracts dùng chung hiện có
+packages/domain/                  # domain/errors dùng chung
+supabase/migrations/202610290001_sales_foundation.sql
+supabase/tests/                   # bootstrap nhúng/verifier, không seed production
+tests/integration/sales.test.ts   # PGlite C1
+tests/integration/migration-chain.test.ts
+scripts/                          # runner và công cụ cũ, xem side effect trước dùng
+docs/                             # requirements/thiết kế/bằng chứng
 ```
 
-Tree là đề xuất; thư mục chỉ tạo khi có nội dung. Không tạo hàng chục module rỗng để đủ cấu trúc.
+Sales dùng schema `sales` và `/api/v1/sales/*`, không đặt lại tên trạng thái/bảng commerce để giả đạt đề bài. C1 có bốn bảng nền + staff, chưa có tồn/đơn/ledger/UI nội bộ. Tên UI `/internal/*` là thiết kế, không route đã có. Không migrate catalog Amazon/commerce thành dữ liệu sales tự động.
 
-## Ranh giới
+## Trách nhiệm các lớp
 
-Route/controller: parse schema, xác thực, gọi service, trả DTO. Service: kiểm quyền tài nguyên, trạng thái, transaction và side effect/outbox. Repository: truy vấn có owner/shop scope. Adapter: Supabase/Elastic/payment/caption, không rò provider types khắp UI. Domain: money integer VND, trạng thái, rule thuần. Component client không import server adapters.
-
-Không đưa business rule vào React handler duy nhất. Mỗi thao tác quan trọng có một nơi định nghĩa: `createCheckout`, `transitionSuborder`, `requestRefund`, `sendMessage`, `requestCaption`. Kiểm tra role đơn giản không thay kiểm quyền tài nguyên.
+- Route/handler: xác thực, Origin, bounded JSON, schema allowlist, gọi adapter và trả lỗi an toàn.
+- Adapter/RPC: JWT người dùng; quyền staff, state machine, constraints và transaction tại DB. Không ghép nhiều request DB rồi coi là transaction.
+- Domain/contracts: quy tắc và kiểu rõ, không `any` né validation; tái sử dụng AppError/Zod/parseBody/Auth hiện có.
+- UI: form/table/loading/error, không nguồn quyết định giá/tồn/role; không import secret/server adapter.
+- C5 worker tương lai: outbox/retry/version/index riêng tư, scope key tối thiểu; không tự chạy nền hay dùng worker marketplace để nghiệm thu sales.
 
 ## Quy ước
 
-- Identifier/code/comment tiếng Anh; UI và giải thích tiếng Việt. i18n chỉ thêm khi cần, không dựng đa ngôn ngữ ngoài phạm vi.
-- Server env validate; tách public và private. Secret không prefix NEXT_PUBLIC; không in giá trị env khi debug.
-- Tiền integer hoặc bigint phù hợp giới hạn; API serialize decimal string nếu vượt safe integer. Không float trong tổng thanh toán.
-- Thời gian lưu UTC timestamptz, hiển thị Asia/Ho_Chi_Minh. UUID cho ID, không coi UUID là cơ chế bảo mật.
-- Form schema và DTO allowlist; không `update(payload)` trên entity chứa role/payment/status.
-- Error code ổn định, request ID, thông báo không lộ stack hoặc dữ liệu người khác.
-- File upload qua pipeline kiểm tra. Nội dung mô tả dạng text hoặc rich-text allowlist, không raw HTML tùy ý.
-- Script dự kiến: dev/build/typecheck/lint/test/test:integration/test:e2e. Khi bootstrap phải tạo thật rồi mới ghi lệnh trong README; không giả định chúng đã có.
+Identifier/comment tiếng Anh, UI/bàn giao tiếng Việt. Timestamps TIMESTAMPTZ/UTC, hiển thị Asia/Ho_Chi_Minh. Tiền tính NUMERIC/BigInt hoặc integer có kiểm tràn, không float; tổng từ snapshot dòng, dự kiến decimal string theo SALES_DESIGN. UUID không thay authz. DTO strict, trạng thái/giá/role server quyết định. Log request ID và lỗi đã lọc, không body chứa PII/token.
 
-## Môi trường và CI
+Next.js có hướng dẫn riêng tại `apps/web/AGENTS.md`; đọc guide đúng phiên bản trước sửa code. Không chuyển frontend sang Next chỉ vì package Next đang có.
 
-Dev/test dùng seed giả, không PII thật. Staging có dự án Supabase, index Elastic, bucket và payment sandbox riêng. CI chạy typecheck, test domain, DB/RLS, integration theo service có sẵn, build và scan secrets/dependencies. Production deployment cần migration plan, backup/restore và quyền thực hiện rõ ràng.
+## Scripts đã có và giới hạn
 
-Quan sát: request correlation, job ID, p95 search, index lag, lỗi webhook/caption, tồn reserved hết hạn, refund/payout pending. Không bật body logging trên endpoints nhạy cảm. Không thêm analytics theo dõi cá nhân khi chưa có yêu cầu/chính sách.
+`pnpm dev`, `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, `pnpm build`, `pnpm check`; frontend chạy/build bằng `pnpm --dir frontend dev` / `pnpm --dir frontend build`.
+
+`dev:setup`, `dev:local`, `dev:verify`, `dev:realtime` là quy trình local cũ có side effect; xem [LOCAL_DEV](LOCAL_DEV.md). `dev:verify` không kiểm sales, `dev:realtime` ngoài phạm vi CSDL. Chưa có runner sales PostgreSQL/JWT thật được xác nhận; bổ sung có kiểm chứng ở C1, không đưa lệnh tưởng tượng vào docs.
+
+Môi trường dev/seed tách dữ liệu thật, không tự reset/deploy. CI/build không thay nghiệm thu dịch vụ thật; [TESTING](TESTING.md) phân biệt rõ từng loại bằng chứng.

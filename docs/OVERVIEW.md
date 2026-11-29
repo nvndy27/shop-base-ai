@@ -1,9 +1,13 @@
 # Tổng quan quản lý bán hàng nội bộ
 
-Từ 29/10/2026, dự án ưu tiên hệ thống bán hàng nội bộ cho một công ty theo [REQUIREMENTS](REQUIREMENTS.md). Nhân viên quản lý danh mục, sản phẩm, khách hàng, kho, tồn và đơn; khách không trực tiếp đặt hàng và không bắt buộc có tài khoản. Tiếng Việt, tiền VND nguyên, một đơn xuất từ một kho, một sản phẩm có thể ở nhiều kho.
+Baseline hiện hành là [REQUIREMENTS](REQUIREMENTS.md), tiếp nhận 29/10/2026 và đồng bộ tài liệu 08/11/2026. Hệ thống phục vụ **một công ty**: nhân viên quản lý danh mục, sản phẩm, khách hàng, nhiều kho, tồn và đơn. Khách không đặt hàng trực tiếp, không cần tài khoản. Tiếng Việt, giá VND nguyên, số lượng nguyên; một đơn xuất từ một kho.
 
-Caption AI nằm ngoài phạm vi hiện tại. Marketplace nhiều shop, chat, thanh toán online và vận chuyển là mã/phạm vi trước đây được giữ lại, không phải điều kiện nghiệm thu mới. Kế hoạch và khoảng cách với mã hiện có ở [ROADMAP](ROADMAP.md).
+Tám bảng nghiệp vụ: categories, products, customers, warehouses, inventory, orders, order_items, stock_movements. Hai bảng nối tồn và chi tiết đơn dùng khóa ghép. DRAFT chưa giữ/trừ tồn; CONFIRMED trừ kho và SALE; COMPLETED không trừ thêm; hủy xác nhận hoàn kho gốc/CANCEL một lần. Snapshot người nhận/tên/giá không tự đổi theo nguồn. Chuẩn nghiệm thu: KT01–KT28.
 
-Giữ Vite/React, Next.js BFF, TypeScript/Zod, pnpm, Supabase PostgreSQL/Auth và Elasticsearch. Đề xuất bổ sung module nội bộ trong repo hiện có, tách nghiệp vụ khỏi commerce; chưa áp migration hoặc chuyển đổi dữ liệu. PostgreSQL là nguồn chính; transaction quản lý đơn, tồn và lịch sử. Elasticsearch phục vụ tìm kiếm, lỗi dịch vụ không cản trở giao dịch nghiệp vụ.
+Giữ Vite/React, Next.js BFF, TypeScript/Zod, pnpm, Supabase PostgreSQL/Auth và Elasticsearch. Sales tách schema/module khỏi commerce, dùng Auth có sẵn nhưng customers độc lập Auth. PostgreSQL là nguồn nghiệp vụ; transaction bảo đảm đơn/tồn/lịch sử cùng thành công hoặc rollback. Elasticsearch có ba nhóm index nội bộ sản phẩm/khách/đơn, không quyết định giá/tồn; lỗi ES không hủy giao dịch DB.
 
-Requirements yêu cầu ba nhóm tìm kiếm sản phẩm/khách/đơn. Việc index dữ liệu riêng đang xung đột với AGENTS hiện hành; cần giải quyết trước C5 như ROADMAP ghi nhận. Không mở API riêng tư hoặc giảm bảo vệ RLS vì đăng nhập nằm ngoài tiêu chí bắt buộc của đồ án.
+Có backend C1 cho bốn bảng nền và test cục bộ, chưa có UI nội bộ hoặc bằng chứng sales trên Supabase/PostgreSQL nhiều connection thật. C2–C6 chưa triển khai/nghiệm thu. Chi tiết trạng thái ở [ROADMAP](ROADMAP.md), [TESTING](TESTING.md), không suy ra hoàn thành từ tài liệu.
+
+Caption AI, marketplace mở rộng, chat, thanh toán trực tuyến, thuế/giảm giá, giao từng phần, vận chuyển, trả hàng sau giao và quy trình mua hàng nhà cung cấp ngoài phạm vi. Mã/tài liệu cũ được giữ, không được dùng thay nghiệp vụ sales.
+
+Auth/phân quyền là mở rộng của đề bài nhưng không được bỏ bảo vệ server/RLS hiện có. Index khách/đơn được giới hạn nội bộ theo AGENTS/D041, tách catalog công khai; không tự gửi PII thật sang dịch vụ khác. Nghiệm thu môn học không phải phê duyệt production.

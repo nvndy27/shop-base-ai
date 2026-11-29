@@ -1,5 +1,7 @@
 # Quyết định và tiến độ
 
+> Baseline hiện hành: REQUIREMENTS CSDL, roadmap C0–C6. Các mục D001–D037 và tiến độ marketplace bên dưới là lịch sử, không tự bổ sung phạm vi vào sales. Đổi phạm vi xem D039, nền sales D040, đồng bộ tài liệu/quy tắc D041 cuối file. Không coi kết quả kiểm thử cũ là đã chạy lại ở ngày hiện tại.
+
 ## Quyết định ban đầu
 
 | ID | Quyết định | Trạng thái |
@@ -308,3 +310,56 @@ Chọn module `apps/web/src/server/sales`, schema sales, API `/api/v1/sales/*` t
 C0 một phần: quyết định index khách/đơn PII còn chờ chủ dự án xử lý xung đột AGENTS trước C5. C1 chưa hoàn thành nghiệm thu: thiếu PostgreSQL nhiều connection và Supabase thật, KT06/21/22 phần phụ thuộc đơn/tồn để mốc sau. Docker socket bị từ chối kể cả ngoài sandbox; thiếu psql/initdb. Không coi Promise.all trên PGlite là cạnh tranh PostgreSQL. Xem [TESTING](TESTING.md) cho expected/actual và giới hạn.
 
 Kiểm tra đã chạy: typecheck đạt; 154 unit đạt; backend Next build đạt. Integration cuối gồm 84 ca (8 ca sales) và chuỗi migration chạy PGlite; xem kết quả cuối TESTING. Đã rà diff phần thay đổi, không đổi requirements nguồn hoặc lockfile, giữ thay đổi có sẵn. Không commit/push/deploy.
+
+
+## D041 — Đồng bộ tài liệu và quy tắc agent theo requirements CSDL (08/11/2026)
+
+- **Bối cảnh/ủy quyền:** chủ dự án yêu cầu rà và xây dựng lại docs, roadmap, rule agent/Claude theo requirements mới, kèm gợi ý bước làm. Quy tắc cũ vẫn lấy marketplace/AI làm mục tiêu, cấm index PII nên mâu thuẫn REQUIREMENTS §6; nhiều tài liệu chỉ thêm banner nhưng thân bài còn hướng dẫn roadmap cũ.
+- **Quyết định:** REQUIREMENTS/file nguồn/hash không đổi. AGENTS là nguồn chung cho một công ty, khách độc lập Auth, tám bảng, KT01–KT28 và C0–C6; CLAUDE/CODEX/hướng dẫn backend chỉ bổ sung. Giữ stack, schema sales/API đã chốt D040 và mã cũ; không đổi nghiệp vụ ứng dụng trong nhiệm vụ tài liệu.
+- **Index nội bộ:** thay giới hạn chỉ index công khai bằng ba index sales riêng tư sản phẩm/khách/đơn đúng allowlist REQUIREMENTS §6; tách catalog công khai, key đọc/ghi tối thiểu, BFF/worker truy cập, không browser/public cache. Không index chat/token/secret. Cho phép thiết kế/triển khai C5 trên dev được phép, không phải ủy quyền gửi dữ liệu thật sang dịch vụ bên ngoài hoặc cấp credential. Chưa tạo index, chưa nghiệm thu ES sales.
+- **Tài liệu:** viết lại README/ROADMAP/API/DATABASE/INTEGRATIONS/SECURITY/TESTING/DESIGN/CODEBASE theo sales; cập nhật OVERVIEW/FEATURES/SALES_DESIGN/LOCAL_DEV và hướng dẫn agent. Bảy bản kỹ thuật marketplace trước thay đổi lưu cùng docs dưới hậu tố -marketplace-baseline.md; roadmap cũ giữ reference. Bằng chứng lịch sử giữ nguyên ngày, không nâng trạng thái test.
+- **Tiến độ:** C0 còn rà cổng thiết kế; C1 mới có backend/test cục bộ, thiếu UI, JWT/PostgREST và nhiều connection PostgreSQL. C2–C6 chưa triển khai/nghiệm thu. Giải quyết mâu thuẫn chính sách ES không làm C5 hoàn thành hoặc biến toàn C0 thành đạt.
+- **Bước tiếp theo:** đóng C1 bằng môi trường dev/history an toàn, UNIQUE hai connection, quyền JWT thật và UI nền tối thiểu. Sau đó C2 tồn/ledger → C3 nháp/snapshot → C4 xử lý đơn → C5 ES → C6 đủ 28 ca. Không dùng runner marketplace/chat để nghiệm thu sales.
+- **Kiểm tra tài liệu đã chạy:** 34 file Markdown sửa/tạo, 150 liên kết nội bộ tồn tại (kiểm đường dẫn, chưa kiểm anchor hay URL ngoài); hash nguồn CSDL đúng baseline, REQUIREMENTS.md không đổi, đủ KT01–KT28. Bảy bản lưu được so nội dung với HEAD và giữ nguyên phần gốc. `git diff --check` đạt; danh sách thay đổi chỉ Markdown. Rà pattern ưu tiên cũ trong tài liệu hiện hành không còn khớp; lịch sử D039/D040 giữ nguyên bối cảnh ngày cũ. Đây không phải kết quả kiểm thử ứng dụng.
+- **Giới hạn/khôi phục:** chỉ tài liệu/quy tắc, không migration/lockfile/code/env, không apply/seed/commit/push/deploy. Có thể revert riêng patch tài liệu; không rollback/drop dữ liệu. Không chạy lại test ứng dụng hoặc nghiệm thu backend/dịch vụ thật vì không thay mã; C1 vẫn chưa hoàn thành.
+
+## D042 — C1/C2 implementation và chia pha đồ án (16/11/2026)
+
+- **Bối cảnh:** chủ dự án yêu cầu hoàn thành core C1/C2 và tổ chức roadmap thành ba pha trong ba tuần theo đúng requirements CSDL.
+- **Phạm vi đã làm:** thêm API/UI C1 cho bốn nhóm dữ liệu nền; migration bổ sung cho inventory/ledger, RPC/API/UI phân bổ và biến động tồn C2. Tồn và ledger cùng transaction; `request_key` replay đúng payload và từ chối nội dung khác; direct table DML bị chặn. C3–C6 không được triển khai trong lát cắt này.
+- **Kế hoạch:** Pha 1 chốt phần C0 phục vụ C1/C2 rồi làm C1–C2; C0 tổng thể còn quyết định phụ thuộc C5. Pha 2 gồm C3–C4; Pha 3 gồm C5–C6. Chi tiết và cổng KT ở [ROADMAP](ROADMAP.md).
+- **Bằng chứng:** `pnpm check` đạt (154 unit, 89 integration, typecheck và Next build); `pnpm --dir frontend build` đạt. PostgreSQL 17.11 cô lập kiểm migration chain, unique races, cạnh tranh tồn, replay và grants; PGlite kiểm fault-injected rollback. Expected/actual tại [TESTING](TESTING.md).
+- **Trạng thái/giới hạn:** C1/C2 implementation có, nhưng chưa đóng nghiệm thu Supabase vì môi trường thiếu Auth/JWT/PostgREST dev endpoint; rollback C2 chưa được fault-inject trên PostgreSQL thật. Không sửa DB hiện hữu, production, lịch sử migration hoặc secrets; không commit/push/deploy. Giữ acceptance pending cho tới khi đủ kiểm JWT/RLS thật.
+
+
+## D043 — Áp dụng mô hình sales lên đúng project Shopbase (29/11/2026)
+
+Theo yêu cầu trực tiếp của chủ dự án sửa CSDL đang dùng theo môn CSDL, đã bổ sung schema sales bằng ba migration sales hiện có trong một transaction, không replay/reset DB cũ. Project xác minh: shopbase `rbhqkpjvbnuhhfhwrhdo`; connector tài khoản khác không có quyền, thao tác qua Dashboard đang đăng nhập. Schema tám bảng nghiệp vụ + staff và hai RPC C1/C2 đã tồn tại, có PK/FK/CHECK/RLS và grants giới hạn. Thu hồi default/inherited grants sales, không mở public hoặc tự cấp staff.
+
+Catalog 20.000/7.803 có giá, 2 profiles và các bảng cũ giữ số lượng trước/sau. Sales/staff chưa có dữ liệu. 13/13 integration sales đạt và bundle/kiểm nghiệp vụ C1/C2 qua PostgreSQL cô lập đạt; hosted chỉ SELECT xác minh cấu trúc/quyền/số lượng, không tạo fixture hoặc giả người dùng. Chưa kết luận C3/C4/C5, hosted JWT/PostgREST/UI hoặc KT01–KT28 hoàn thành. Không sửa migrations đã có, không tạo history CLI giả, commit/push/deploy ứng dụng. Chi tiết hash, cách áp dụng và khôi phục: [SALES_HOSTED_DEPLOYMENT](SALES_HOSTED_DEPLOYMENT.md).
+
+
+## D044 — Áp dụng trước sản phẩm nguồn vào mô hình sales (29/11/2026)
+
+Theo yêu cầu tiếp tục của chủ dự án, đã nhập trước 100 sản phẩm (20/nhóm), 5 danh mục và một kho đồ án vào đúng project Shopbase. Đây là seed COURSE_DEMO có khai báo: quy ước giá 25.000 VND/USD, ceil lên 1.000 VND; mô tả/metadata ghi rõ giá mẫu, không phải tỷ giá hiện hành hoặc giá bán thật. Catalog gốc giữ nguyên; source thiếu giá hoặc tên quá dài không được tự sửa để nhập. Mỗi sản phẩm giữ FK về nguồn và snapshot giá đầu qua hai bảng kỹ thuật mới. Tám bảng nghiệp vụ không thay đổi.
+
+Tồn 100 cặp bằng 0, ledger/khách/đơn/staff vẫn trống. Không tự ghi nhập hàng, quyền nhân viên hoặc đồng bộ Elasticsearch. Seed chạy lại không nhân bản hoặc ghi đè tên/giá/tồn đã thay đổi; policy/collision/thiếu dữ liệu báo lỗi và rollback. Migration mới tạo bằng CLI, triển khai thủ công một transaction; không sửa history CLI hoặc migration cũ.
+
+17/17 integration và typecheck đạt; migration/seed/replay đã kiểm trên PostgreSQL cô lập. Hosted SELECT xác nhận 100 links/0 mismatches, 100 zero-stock allocations, catalog 20.000/7.803 không đổi và metadata RLS đóng. Chưa nghiệm thu hosted JWT/UI, C3/C4/C5 hoặc đủ KT01–KT28. Chi tiết tại [SALES_CATALOG_IMPORT](SALES_CATALOG_IMPORT.md).
+
+
+## D045 — Nhập toàn bộ 7.803 sản phẩm có giá và làm rõ kiến trúc hiện tại (29/11/2026)
+
+Chủ dự án yêu cầu đưa hết 7.803 sản phẩm vào mô hình sales và giải thích toàn bộ dự án. Đã thêm 7.703, giữ nguyên 100 sản phẩm/giá/tồn cũ bằng kiểm JSON trước/sau trong transaction; tổng 7.803 source links và phân bổ tồn bằng 0. Không tạo staff/khách/đơn/nhập hàng giả hoặc index PII. Nguồn giữ 20.000/7.803 có giá.
+
+70 tên nguồn dài được biên tập tên hiển thị <=200 với dấu …, nguyên văn giữ trong catalog/mô tả; không nới schema tên hoặc dùng cắt tên cho đầu vào API. Giá mẫu COURSE_DEMO giữ 25.000 VND/USD, ceil 1.000. Migration mới chỉ metadata selection/name policy và helper import riêng; seed ALL_PRICED idempotent, không refresh giá/tồn. CLI history không được tự giả lập cho thao tác Dashboard.
+
+20/20 integration liên quan và typecheck pass; PostgreSQL cô lập kiểm full import/replay. Hosted SELECT xác minh đầy đủ 7.803/70 tên/0 price mismatch, 11/11 RLS, không grants đọc anon/direct DML authenticated. Local catalog HTTP 200, tìm kiếm HTTP 503 do Elastic chưa cấu hình, sales không JWT 401. Trang chủ đọc catalog, màn nội bộ đọc sales; nhập dữ liệu không tự thay luồng trang chủ. Chưa nghiệm thu C3/C4/C5, hosted JWT/UI hoặc toàn KT01–KT28. Xem [biên bản](SALES_CATALOG_FULL_IMPORT.md) và [giải thích](HOW_SHOPBASE_WORKS.md).
+
+## D046 — Rút gọn đăng ký và đăng nhập cho đồ án (29/11/2026)
+
+Trang `/auth` yêu cầu email đúng định dạng và một trường mật khẩu. Luồng đăng ký bỏ lựa chọn người dùng/người bán và ô nhập lại mật khẩu. Supabase Auth cấp phiên qua `signUp` hoặc `signInWithPassword`. Mở `/auth` trực tiếp đưa người dùng về `/profile`. Nếu được chuyển đến form từ trang yêu cầu đăng nhập, ứng dụng quay về URL đó trong cùng website sau khi form nhận phiên. Cấu hình Supabase local dùng `enable_confirmations = false` để cấp phiên ngay sau đăng ký. Với môi trường bật xác nhận email, luồng chờ xác nhận khi `signUp` trả về kết quả chưa có phiên.
+
+Quyền staff tiếp tục được cấp riêng qua quy trình quản trị. Phạm vi sửa đổi gồm form, kiểm tra định dạng email và tài liệu cấu hình phát triển. [Cấu hình và kiểm thử local](LOCAL_DEV.md#đăng-ký-và-đăng-nhập-cho-đồ-án).
+
+Chrome với Supabase local và BFF đã kiểm phiên ngay sau đăng ký, đăng ký trùng, đăng nhập lại, quay về `/internal/sales`, API trả 403 cho tài khoản thường và RLS hồ sơ giữa hai tài khoản. Một lần kiểm riêng với xác nhận email bật và Mailpit local đã kiểm đăng nhập bị từ chối trước xác nhận và mở hồ sơ sau khi đổi mã PKCE.

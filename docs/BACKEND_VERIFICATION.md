@@ -1,3 +1,5 @@
+> **Phạm vi lịch sử — cập nhật 08/11/2026:** tài liệu này phục vụ mã/tích hợp trước khi đổi sang bán hàng nội bộ. Không dùng làm roadmap hiện hành hoặc bằng chứng đạt KT01–KT28. Xem [REQUIREMENTS](REQUIREMENTS.md), [ROADMAP](ROADMAP.md) và [TESTING](TESTING.md). Kết quả/cấu hình bên dưới chỉ đúng theo lần kiểm được ghi; không tự chạy lại script, migration hay thao tác cloud.
+
 # Bàn giao backend M0/M1 — 01/10/2026
 
 **Cập nhật Auth frontend cùng ngày:** mã Google/OTP/callback/refresh/logout đã nối trên frontend Vite có sẵn; profile/địa chỉ dùng bearer API thật. URL env đã sửa sau approval và Auth settings HTTP 200; callback `http://localhost:5175/auth/callback` đã lưu sau xác nhận riêng và dashboard hiển thị Total URLs: 1; Google/Phone còn disabled. Kiểm tra hiện tại: typecheck, 57 unit + 34 integration, frontend/backend build pass; local API/proxy 401 và Origin deny 403 pass. Các bảng kiểm tra 24+29 bên dưới là bằng chứng lần backend bàn giao trước đó, không phải số tổng hiện tại. Chưa có E2E real sessions; xem `AUTH_INTEGRATION.md`.

@@ -1,3 +1,7 @@
+> **Phạm vi lịch sử — cập nhật 08/11/2026:** tài liệu này phục vụ mã/tích hợp trước khi đổi sang bán hàng nội bộ. Không dùng làm roadmap hiện hành hoặc bằng chứng đạt KT01–KT28. Xem [REQUIREMENTS](REQUIREMENTS.md), [ROADMAP](ROADMAP.md) và [TESTING](TESTING.md). Kết quả/cấu hình bên dưới chỉ đúng theo lần kiểm được ghi; không tự chạy lại script, migration hay thao tác cloud.
+
+> Auth hiện tại dùng email và mật khẩu qua Supabase. Hướng dẫn chạy luồng hai trường và cấu hình xác nhận email dành cho dev ở [LOCAL_DEV](LOCAL_DEV.md#đăng-ký-và-đăng-nhập-cho-đồ-án). Quyền nhân viên theo [SALES_DESIGN](SALES_DESIGN.md). Các mô tả OTP, Google và đăng ký shop bên dưới ghi lại luồng cũ.
+
 # Auth frontend — bàn giao 01/10/2026
 
 ## Cập nhật theo yêu cầu ngày 02/10/2026

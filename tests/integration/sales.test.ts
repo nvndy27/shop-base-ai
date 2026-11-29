@@ -11,6 +11,8 @@ async function api(table:string,op:string,data:unknown={},id:string|null=null) {
 beforeAll(async()=>{
  await db.exec(await readFile('supabase/tests/bootstrap.sql','utf8'));
  await db.exec(await readFile('supabase/migrations/202610290001_sales_foundation.sql','utf8'));
+ await db.exec(await readFile('supabase/migrations/202611150001_sales_erd_alignment.sql','utf8'));
+ await db.exec(await readFile('supabase/migrations/202611160001_sales_inventory_api.sql','utf8'));
  await db.exec(`insert into auth.users(id) values('${actor}'); insert into sales.staff values('${actor}','manager',true); set role authenticated; set request.jwt.claims='{"sub":"${actor}"}';`);
 });
 afterAll(()=>db.close());

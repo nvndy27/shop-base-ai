@@ -1,0 +1,504 @@
+import { useEffect, useState } from 'react';
+import { client } from '../auth/client';
+import { createApi } from '../auth/api';
+import { getListViewState, hasMoreRows, loadNextSalesPage, requestSalesData, SALES_OPTION_PAGE_SIZE } from './internalSalesState.ts';
+import './InternalSales.css';
+
+const api = createApi(client);
+const resources = [
+  ['categories', 'Danh mục'], ['products', 'Sản phẩm'],
+  ['customers', 'Khách hàng'], ['warehouses', 'Kho'],
+];
+function maxLengthFor(resource, field) {
+  if (field === 'code') return resource === 'customers' ? 30 : 20;
+  if (field === 'name') return resource === 'products' ? 200 : 100;
+  return { sku: 40, full_name: 150, phone: 20, email: 254, address: 300, unit: 30 }[field];
+}
+
+function emptyForm(resource) {
+  return {
+    categories: { code: '', name: '', description: '' },
+    products: { sku: '', category_id: '', name: '', description: '', unit: '', current_price: '0' },
+    customers: { code: '', full_name: '', phone: '', email: '', address: '' },
+    warehouses: { code: '', name: '', address: '' },
+  }[resource];
+}
+
+function fieldsFor(resource) {
+  return {
+    categories: [
+      ['code', 'Mã danh mục', 'text'], ['name', 'Tên danh mục', 'text'],
+      ['description', 'Mô tả', 'textarea'],
+    ],
+    products: [
+      ['sku', 'SKU', 'text'], ['category_id', 'Danh mục', 'category'],
+      ['name', 'Tên sản phẩm', 'text'], ['description', 'Mô tả', 'textarea'],
+      ['unit', 'Đơn vị tính', 'text'], ['current_price', 'Giá bán (VND)', 'number'],
+    ],
+    customers: [
+      ['code', 'Mã khách hàng', 'text'], ['full_name', 'Họ tên', 'text'],
+      ['phone', 'Điện thoại', 'tel'], ['email', 'Email', 'email'], ['address', 'Địa chỉ', 'text'],
+    ],
+    warehouses: [
+      ['code', 'Mã kho', 'text'], ['name', 'Tên kho', 'text'], ['address', 'Địa chỉ', 'text'],
+    ],
+  }[resource];
+}
+
+function primaryLabel(resource, row) {
+  if (resource === 'products') return `${row.sku} · ${row.name}`;
+  if (resource === 'customers') return `${row.code} · ${row.full_name}`;
+  return `${row.code} · ${row.name}`;
+}
+
+export default function InternalSales() {
+  const [resource, setResource] = useState('categories');
+  const [page, setPage] = useState(1);
+  const [refresh, setRefresh] = useState(0);
+  const [rows, setRows] = useState([]);
+  const [categories, setCategories] = useState([]);
+  const [categoryPage, setCategoryPage] = useState(1);
+  const [categoryTotal, setCategoryTotal] = useState(0);
+  const [categoryLoading, setCategoryLoading] = useState(false);
+  const [categoryLoadError, setCategoryLoadError] = useState('');
+  const [categoryMoreError, setCategoryMoreError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(emptyForm('categories'));
+
+  useEffect(() => {
+    let current = true;
+    setLoading(true);
+    setLoadFailed(false);
+    setRows([]);
+    setError('');
+    const query = new URLSearchParams({ page: String(page), page_size: '20' });
+    requestSalesData([api(`/api/v1/sales/${resource}?${query}`)])
+      .then(result => {
+        if (!current) return;
+        if (result.status === 'error') { setLoadFailed(true); setError(result.message); return; }
+        setRows(result.values[0].items);
+      })
+      .finally(() => { if (current) setLoading(false); });
+    if (resource === 'products') {
+      setCategories([]);
+      setCategoryPage(1);
+      setCategoryTotal(0);
+      setCategoryLoading(true);
+      setCategoryLoadError('');
+      setCategoryMoreError('');
+      api(`/api/v1/sales/categories?page=1&page_size=${SALES_OPTION_PAGE_SIZE}`)
+        .then(result => { if (current) { setCategories(result.items); setCategoryTotal(result.total); } })
+        .catch(reason => { if (current) { setCategoryLoadError(reason.message); setError(reason.message); } })
+        .finally(() => { if (current) setCategoryLoading(false); });
+    }
+    return () => { current = false; };
+  }, [resource, page, refresh]);
+
+  async function loadMoreCategories() {
+    setCategoryLoading(true);
+    setCategoryMoreError('');
+    try {
+      const result = await loadNextSalesPage(api, 'categories', categoryPage, categories);
+      setCategories(result.items);
+      setCategoryPage(result.page);
+      setCategoryTotal(result.total);
+    } catch (reason) {
+      setCategoryMoreError(reason.message);
+      setError(reason.message);
+    } finally {
+      setCategoryLoading(false);
+    }
+  }
+
+  function chooseResource(next) {
+    setResource(next);
+    setPage(1);
+    setEditing(null);
+    setForm(emptyForm(next));
+    setError('');
+    setNotice('');
+  }
+
+  async function save(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setNotice('');
+    const payload = { ...form };
+    if (resource === 'products') payload.current_price = Number(payload.current_price);
+    if (resource === 'categories') payload.description = payload.description || null;
+    if (resource === 'products') payload.description = payload.description || null;
+    if (resource === 'customers') payload.email = payload.email || null;
+    try {
+      await api(`/api/v1/sales/${resource}${editing ? `/${editing.id}` : ''}`, {
+        method: editing ? 'PUT' : 'POST', body: payload,
+      });
+      setEditing(null);
+      setForm(emptyForm(resource));
+      setNotice('Đã lưu dữ liệu.');
+      setRefresh(value => value + 1);
+    } catch (reason) {
+      setError(reason.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleActive(row) {
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api(`/api/v1/sales/${resource}/${row.id}/active`, {
+        method: 'PATCH', body: { is_active: !row.is_active },
+      });
+      setNotice('Đã cập nhật trạng thái.');
+      setRefresh(value => value + 1);
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+
+  async function remove(row) {
+    if (!window.confirm(`Xóa ${primaryLabel(resource, row)}?`)) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      await api(`/api/v1/sales/${resource}/${row.id}`, { method: 'DELETE' });
+      setNotice('Đã xóa dữ liệu.');
+      setRefresh(value => value + 1);
+    } catch (reason) { setError(reason.message); }
+    finally { setBusy(false); }
+  }
+
+  function edit(row) {
+    setEditing(row);
+    setForm(Object.fromEntries(fieldsFor(resource).filter(([key]) => key !== 'category_id' || resource === 'products')
+      .map(([key]) => [key, row[key] ?? ''])));
+    if (resource === 'products') setForm({
+      sku: row.sku, category_id: row.category_id, name: row.name,
+      description: row.description ?? '', unit: row.unit, current_price: String(row.current_price),
+    });
+    setError(''); setNotice('');
+  }
+
+  const title = resources.find(([key]) => key === resource)?.[1] ?? 'Dữ liệu';
+  const recordsState = getListViewState({ loading, failed: loadFailed, rows });
+  return <div className="internal-sales container">
+    <header className="internal-sales__header">
+      <p className="internal-sales__eyebrow">QUẢN LÝ NỘI BỘ</p>
+      <h1>Bán hàng</h1>
+      <p>Danh mục, sản phẩm, khách hàng, kho và tồn theo dữ liệu sales trên server.</p>
+    </header>
+    <nav className="internal-sales__tabs" aria-label="Nhóm dữ liệu bán hàng">
+      {resources.map(([key, label]) => <button key={key} type="button" aria-pressed={resource === key}
+        className={resource === key ? 'is-selected' : ''} onClick={() => chooseResource(key)}>{label}</button>)}
+      <button type="button" aria-pressed={resource === 'inventory'} className={resource === 'inventory' ? 'is-selected' : ''}
+        onClick={() => chooseResource('inventory')}>Tồn kho</button>
+    </nav>
+
+    <div className="internal-sales__messages" aria-live="polite">
+      {error && <p className="internal-sales__error" role="alert">{error}</p>}
+      {notice && <p className="internal-sales__notice" role="status">{notice}</p>}
+    </div>
+
+    {resource === 'inventory' ? <InventoryPanel onError={setError} onNotice={setNotice} /> : <div className="internal-sales__grid">
+      <form className="internal-sales__panel internal-sales__form" onSubmit={save}>
+        <h2>{editing ? `Sửa ${title.toLowerCase()}` : `Thêm ${title.toLowerCase()}`}</h2>
+        {fieldsFor(resource).map(([key, label, type]) => <label className="internal-sales__field" key={key}>
+          <span>{label}</span>
+          {type === 'textarea' ? <textarea value={form[key] ?? ''} disabled={busy}
+            onChange={event => setForm(value => ({ ...value, [key]: event.target.value }))} /> :
+          type === 'category' ? <select required value={form[key] ?? ''} disabled={busy || categoryLoading || Boolean(categoryLoadError) || categories.length === 0}
+            onChange={event => setForm(value => ({ ...value, [key]: event.target.value }))}>
+            <option value="">Chọn danh mục</option>{categories.map(category => <option key={category.id} value={category.id}
+              disabled={!category.is_active && category.id !== form.category_id}>{category.code} · {category.name}{category.is_active ? '' : ' · Ngừng'}
+            </option>)}
+          </select> : <input required={key !== 'description' && key !== 'email'} type={type}
+            min={type === 'number' ? '0' : undefined} step={type === 'number' ? '1' : undefined}
+            maxLength={maxLengthFor(resource,key)}
+            value={form[key] ?? ''} disabled={busy || (editing && resource === 'customers' && key === 'code')}
+            onChange={event => setForm(value => ({ ...value, [key]: event.target.value }))} />}
+        </label>)}
+        {resource === 'products' && categoryLoadError && <p className="internal-sales__error" role="alert">Không tải được danh sách danh mục.</p>}
+        {resource === 'products' && categoryMoreError && <p className="internal-sales__error" role="alert">Không tải thêm được danh mục. Có thể thử lại.</p>}
+        {resource === 'products' && !categoryLoadError && categories.length === 0 && !categoryLoading &&
+          <p className="internal-sales__hint">Tạo danh mục đang hoạt động trước khi thêm sản phẩm.</p>}
+        {resource === 'products' && hasMoreRows(categories.length, categoryTotal) &&
+          <div className="internal-sales__option-controls"><span>Đã tải {categories.length} / {categoryTotal} danh mục</span>
+            <button type="button" disabled={categoryLoading || busy} onClick={loadMoreCategories}>
+              {categoryLoading ? 'Đang tải…' : 'Tải thêm danh mục'}
+            </button>
+          </div>}
+        <div className="internal-sales__actions">
+          <button className="internal-sales__primary" disabled={busy || (resource === 'products' && (categories.length === 0 || categoryLoading || Boolean(categoryLoadError)))}>{busy ? 'Đang lưu…' : 'Lưu'}</button>
+          {editing && <button type="button" disabled={busy} onClick={() => { setEditing(null); setForm(emptyForm(resource)); }}>Hủy sửa</button>}
+        </div>
+      </form>
+
+      <section className="internal-sales__panel" aria-labelledby="sales-records-title">
+        <div className="internal-sales__list-heading"><h2 id="sales-records-title">{title}</h2>
+          <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Tải lại</button></div>
+        {recordsState === 'loading' ? <p role="status">Đang tải dữ liệu…</p> :
+          recordsState === 'error' ? <p role="status">Không tải được danh sách. Thử tải lại.</p> :
+          recordsState === 'empty' ? <p>Chưa có dữ liệu ở trang này.</p> :
+          <ul className="internal-sales__records">{rows.map(row => <li key={row.id}>
+            <div><h3>{primaryLabel(resource, row)}</h3>
+              <p>{resource === 'products' ? `${row.unit} · ${Number(row.current_price).toLocaleString('vi-VN')} ₫` :
+                resource === 'customers' ? `${row.phone}${row.email ? ` · ${row.email}` : ''}` : row.address ?? row.description ?? '—'}</p>
+              <span className={`internal-sales__badge ${row.is_active ? 'is-active' : ''}`}>{row.is_active ? 'Đang hoạt động' : 'Ngừng hoạt động'}</span>
+            </div>
+            <div className="internal-sales__row-actions">
+              <button type="button" disabled={busy} onClick={() => edit(row)}>Sửa</button>
+              <button type="button" disabled={busy} onClick={() => toggleActive(row)}>{row.is_active ? 'Ngừng' : 'Kích hoạt'}</button>
+              <button type="button" disabled={busy} onClick={() => remove(row)}>Xóa</button>
+            </div>
+          </li>)}</ul>}
+        <div className="internal-sales__pagination">
+          <button type="button" disabled={page <= 1 || loading} onClick={() => setPage(value => value - 1)}>Trang trước</button>
+          <span>Trang {page}</span>
+          <button type="button" disabled={loading || rows.length < 20} onClick={() => setPage(value => value + 1)}>Trang sau</button>
+        </div>
+      </section>
+    </div>}
+  </div>;
+}
+
+function InventoryPanel({ onError, onNotice }) {
+  const [inventory, setInventory] = useState([]);
+  const [movements, setMovements] = useState([]);
+  const [warehouses, setWarehouses] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [movementOptions, setMovementOptions] = useState([]);
+  const [inventoryTotal, setInventoryTotal] = useState(0);
+  const [movementTotal, setMovementTotal] = useState(0);
+  const [warehouseTotal, setWarehouseTotal] = useState(0);
+  const [productTotal, setProductTotal] = useState(0);
+  const [movementOptionsTotal, setMovementOptionsTotal] = useState(0);
+  const [inventoryPage, setInventoryPage] = useState(1);
+  const [movementPage, setMovementPage] = useState(1);
+  const [warehousePage, setWarehousePage] = useState(1);
+  const [productPage, setProductPage] = useState(1);
+  const [movementOptionsPage, setMovementOptionsPage] = useState(1);
+  const [filters, setFilters] = useState({ warehouse_id: '', product_id: '', from: '', to: '' });
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadError, setLoadError] = useState('');
+  const [optionsLoading, setOptionsLoading] = useState(true);
+  const [optionsError, setOptionsError] = useState('');
+  const [optionsMoreError, setOptionsMoreError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [allocation, setAllocation] = useState({ warehouse_id: '', product_id: '' });
+  const [movement, setMovement] = useState({ warehouse_id: '', product_id: '', movement_type: 'IN', quantity_delta: '1', reason: '', request_key: crypto.randomUUID() });
+
+  useEffect(() => {
+    let current = true;
+    setLoading(true); setLoadFailed(false); setLoadError('');
+    setInventory([]); setInventoryTotal(0); setMovements([]); setMovementTotal(0);
+    const inventoryParams = new URLSearchParams({ page: String(inventoryPage), page_size: '100' });
+    const movementParams = new URLSearchParams({ page: String(movementPage), page_size: '20' });
+    for (const [key,value] of Object.entries(filters)) {
+      if (!value) continue;
+      if (key === 'from' || key === 'to') {
+        const date = new Date(`${value}T${key === 'from' ? '00:00:00.000' : '23:59:59.999'}Z`).toISOString();
+        movementParams.set(key, date);
+      } else {
+        inventoryParams.set(key, value);
+        movementParams.set(key, value);
+      }
+    }
+    requestSalesData([
+      api(`/api/v1/sales/inventory?${inventoryParams}`),
+      api(`/api/v1/sales/inventory/movements?${movementParams}`),
+    ]).then(result => {
+      if (!current) return;
+      if (result.status === 'error') { setLoadFailed(true); setLoadError(result.message); return; }
+      const [stock, ledger] = result.values;
+      setInventory(stock.items); setInventoryTotal(stock.total); setMovements(ledger.items); setMovementTotal(ledger.total);
+    })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [refresh, filters, inventoryPage, movementPage]);
+
+  useEffect(() => {
+    let current = true;
+    setOptionsLoading(true); setOptionsError(''); setOptionsMoreError('');
+    setWarehouses([]); setProducts([]); setMovementOptions([]);
+    setWarehousePage(1); setProductPage(1); setMovementOptionsPage(1);
+    setWarehouseTotal(0); setProductTotal(0); setMovementOptionsTotal(0);
+    Promise.all([
+      api(`/api/v1/sales/warehouses?page=1&page_size=${SALES_OPTION_PAGE_SIZE}`),
+      api(`/api/v1/sales/products?page=1&page_size=${SALES_OPTION_PAGE_SIZE}`),
+      api(`/api/v1/sales/inventory?page=1&page_size=${SALES_OPTION_PAGE_SIZE}`),
+    ]).then(([warehouseRows, productRows, inventoryRows]) => {
+      if (!current) return;
+      setWarehouses(warehouseRows.items); setWarehouseTotal(warehouseRows.total);
+      setProducts(productRows.items); setProductTotal(productRows.total);
+      setMovementOptions(inventoryRows.items); setMovementOptionsTotal(inventoryRows.total);
+    }).catch(reason => { if (current) setOptionsError(reason.message); })
+      .finally(() => { if (current) setOptionsLoading(false); });
+    return () => { current = false; };
+  }, [refresh]);
+
+  async function loadMoreOptions(kind) {
+    setOptionsLoading(true); setOptionsMoreError('');
+    try {
+      if (kind === 'warehouses') {
+        const result = await loadNextSalesPage(api, 'warehouses', warehousePage, warehouses);
+        setWarehouses(result.items); setWarehousePage(result.page); setWarehouseTotal(result.total);
+      } else if (kind === 'products') {
+        const result = await loadNextSalesPage(api, 'products', productPage, products);
+        setProducts(result.items); setProductPage(result.page); setProductTotal(result.total);
+      } else {
+        const keyFor = row => `${row.warehouse_id}:${row.product_id}`;
+        const result = await loadNextSalesPage(api, 'inventory', movementOptionsPage, movementOptions, keyFor);
+        setMovementOptions(result.items); setMovementOptionsPage(result.page); setMovementOptionsTotal(result.total);
+      }
+    } catch (reason) {
+      setOptionsMoreError(reason.message);
+    } finally {
+      setOptionsLoading(false);
+    }
+  }
+
+  async function allocate(event) {
+    event.preventDefault(); setBusy(true); onError(''); onNotice('');
+    try {
+      const result = await api('/api/v1/sales/inventory', { method: 'POST', body: allocation });
+      onNotice(result.created ? 'Đã phân bổ cặp kho–sản phẩm với tồn ban đầu bằng 0.' : 'Cặp kho–sản phẩm đã được phân bổ trước đó.');
+      setRefresh(value => value + 1);
+    } catch (reason) { onError(reason.message); }
+    finally { setBusy(false); }
+  }
+
+  async function recordMovement(event) {
+    event.preventDefault(); setBusy(true); onError(''); onNotice('');
+    const rawDelta = Number(movement.quantity_delta);
+    const payload = {
+      ...movement,
+      quantity_delta: movement.movement_type === 'OUT' ? -Math.abs(rawDelta) : rawDelta,
+    };
+    try {
+      const result = await api('/api/v1/sales/inventory/movements', { method: 'POST', body: payload });
+      onNotice(result.replayed ? 'Yêu cầu đã được ghi nhận trước đó; không thay đổi tồn.' : 'Đã ghi biến động kho.');
+      setMovement(value => ({ ...value, quantity_delta: '1', reason: '', request_key: crypto.randomUUID() }));
+      setRefresh(value => value + 1);
+    } catch (reason) { onError(reason.message); }
+    finally { setBusy(false); }
+  }
+
+  const activeWarehouses = warehouses.filter(row => row.is_active);
+  const activeProducts = products.filter(row => row.is_active);
+  const inventoryView = getListViewState({ loading, failed: loadFailed, rows: inventory });
+  const movementView = getListViewState({ loading, failed: loadFailed, rows: movements });
+
+  return <div className="internal-sales__inventory">
+    {loadError && <p className="internal-sales__error" role="alert">Không tải được tồn kho hoặc lịch sử. Thử tải lại.</p>}
+    {optionsError && <p className="internal-sales__error" role="alert">Không tải được danh sách lựa chọn. Thử tải lại để tải lại trang đầu.</p>}
+    {optionsMoreError && <p className="internal-sales__error" role="alert">Không tải thêm được danh sách lựa chọn. Có thể thử lại.</p>}
+    <div className="internal-sales__grid">
+      <form className="internal-sales__panel internal-sales__form" onSubmit={allocate}>
+        <h2>Phân bổ sản phẩm vào kho</h2>
+        <label className="internal-sales__field"><span>Kho</span><select required value={allocation.warehouse_id}
+          disabled={optionsLoading || Boolean(optionsError) || loadFailed}
+          onChange={event => setAllocation(value => ({ ...value, warehouse_id: event.target.value }))}>
+          <option value="">Chọn kho</option>{activeWarehouses.map(row => <option key={row.id} value={row.id}>{row.code} · {row.name}</option>)}
+        </select></label>
+        <div className="internal-sales__option-controls"><span>Đã tải {warehouses.length} / {warehouseTotal} kho</span>
+          {hasMoreRows(warehouses.length, warehouseTotal) && <button type="button" disabled={optionsLoading || Boolean(optionsError)} onClick={() => loadMoreOptions('warehouses')}>
+            {optionsLoading ? 'Đang tải…' : 'Tải thêm kho'}
+          </button>}
+        </div>
+        <label className="internal-sales__field"><span>Sản phẩm</span><select required value={allocation.product_id}
+          disabled={optionsLoading || Boolean(optionsError) || loadFailed}
+          onChange={event => setAllocation(value => ({ ...value, product_id: event.target.value }))}>
+          <option value="">Chọn sản phẩm</option>{activeProducts.map(row => <option key={row.id} value={row.id}>{row.sku} · {row.name}</option>)}
+        </select></label>
+        <div className="internal-sales__option-controls"><span>Đã tải {products.length} / {productTotal} sản phẩm</span>
+          {hasMoreRows(products.length, productTotal) && <button type="button" disabled={optionsLoading || Boolean(optionsError)} onClick={() => loadMoreOptions('products')}>
+            {optionsLoading ? 'Đang tải…' : 'Tải thêm sản phẩm'}
+          </button>}
+        </div>
+        <p className="internal-sales__hint">Phân bổ mới tạo quantity = 0; dùng phiếu nhập để tăng tồn.</p>
+        <button className="internal-sales__primary" disabled={busy || loading || optionsLoading || Boolean(optionsError) || loadFailed || !activeWarehouses.length || !activeProducts.length}>Phân bổ</button>
+      </form>
+
+      <form className="internal-sales__panel internal-sales__form" onSubmit={recordMovement}>
+        <h2>Ghi biến động kho</h2>
+        <label className="internal-sales__field"><span>Kho–sản phẩm đã phân bổ</span><select required
+          disabled={optionsLoading || Boolean(optionsError) || loadFailed}
+          value={`${movement.warehouse_id}|${movement.product_id}`}
+          onChange={event => { const [warehouse_id, product_id] = event.target.value.split('|'); setMovement(value => ({ ...value, warehouse_id, product_id })); }}>
+          <option value="|">Chọn cặp kho–sản phẩm</option>{movementOptions.map(row => <option key={`${row.warehouse_id}:${row.product_id}`}
+            value={`${row.warehouse_id}|${row.product_id}`}>{row.warehouse_code} · {row.sku} · tồn {row.quantity}</option>)}
+        </select></label>
+        <div className="internal-sales__option-controls"><span>Đã tải {movementOptions.length} / {movementOptionsTotal} cặp kho–sản phẩm</span>
+          {hasMoreRows(movementOptions.length, movementOptionsTotal) && <button type="button" disabled={optionsLoading || Boolean(optionsError)} onClick={() => loadMoreOptions('inventory')}>
+            {optionsLoading ? 'Đang tải…' : 'Tải thêm cặp'}
+          </button>}
+        </div>
+        <label className="internal-sales__field"><span>Loại biến động</span><select value={movement.movement_type}
+          onChange={event => setMovement(value => ({ ...value, movement_type: event.target.value }))}>
+          <option value="IN">Nhập kho</option><option value="OUT">Xuất thủ công</option><option value="ADJUSTMENT">Điều chỉnh kiểm kê</option>
+        </select></label>
+        <label className="internal-sales__field"><span>{movement.movement_type === 'ADJUSTMENT' ? 'Chênh lệch (+/−)' : 'Số lượng dương'}</span>
+          <input type="number" required step="1" min={movement.movement_type === 'ADJUSTMENT' ? '-2147483647' : '1'} max="2147483647"
+            value={movement.movement_type === 'OUT' ? String(Math.abs(Number(movement.quantity_delta))) : movement.quantity_delta}
+            onChange={event => setMovement(value => ({ ...value, quantity_delta: event.target.value }))} />
+          <small>{movement.movement_type === 'OUT' ? 'Sẽ ghi delta âm.' : movement.movement_type === 'IN' ? 'Sẽ ghi delta dương.' : 'Không nhập 0.'}</small>
+        </label>
+        <label className="internal-sales__field"><span>Lý do</span><textarea required maxLength={300} value={movement.reason}
+          onChange={event => setMovement(value => ({ ...value, reason: event.target.value }))} /></label>
+        <p className="internal-sales__hint">request_key: {movement.request_key}. Khi lỗi mạng, thử lại cùng yêu cầu để không ghi lặp.</p>
+        <button className="internal-sales__primary" disabled={busy || loading || optionsLoading || Boolean(optionsError) || loadFailed || !movementOptions.length}>Ghi biến động</button>
+      </form>
+    </div>
+
+    <section className="internal-sales__panel">
+      <div className="internal-sales__list-heading"><h2>Tồn theo kho</h2><div className="internal-sales__pagination">
+        <button type="button" disabled={loading || inventoryPage <= 1} onClick={() => setInventoryPage(value => value - 1)}>Trang trước</button>
+        <span>Trang {inventoryPage} · {inventoryTotal} dòng</span>
+        <button type="button" disabled={loading || inventoryPage * 100 >= inventoryTotal} onClick={() => setInventoryPage(value => value + 1)}>Trang sau</button>
+        <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Tải lại</button>
+      </div></div>
+      {inventoryView === 'loading' ? <p role="status">Đang tải tồn kho…</p> : inventoryView === 'error' ? <p role="status">Không tải được tồn kho.</p> : inventoryView === 'empty' ? <p>Chưa phân bổ sản phẩm vào kho.</p> :
+        <div className="internal-sales__table-wrap"><table><thead><tr><th>Kho</th><th>Sản phẩm</th><th>Đơn vị</th><th>Tồn</th><th></th></tr></thead>
+          <tbody>{inventory.map(row => <tr key={`${row.warehouse_id}:${row.product_id}`}>
+            <td>{row.warehouse_code} · {row.warehouse_name}</td><td>{row.sku} · {row.product_name}</td><td>{row.unit}</td><td>{row.quantity}</td>
+            <td><button type="button" disabled={busy || row.quantity !== 0} title={row.quantity !== 0 ? 'Tồn phải bằng 0' : 'Bỏ phân bổ'}
+              onClick={async () => { setBusy(true); onError(''); try { await api('/api/v1/sales/inventory', { method: 'DELETE', body: { warehouse_id: row.warehouse_id, product_id: row.product_id } }); setRefresh(value => value + 1); onNotice('Đã bỏ phân bổ.'); } catch (reason) { onError(reason.message); } finally { setBusy(false); } }}>Bỏ phân bổ</button></td>
+          </tr>)}</tbody></table></div>}
+    </section>
+
+    <section className="internal-sales__panel">
+      <div className="internal-sales__list-heading"><h2>Lịch sử biến động kho</h2><span>{movementTotal} dòng</span></div>
+      <div className="internal-sales__filters">
+        <label><span>Kho</span><select disabled={optionsLoading || Boolean(optionsError)} value={filters.warehouse_id} onChange={event => { setMovementPage(1); setInventoryPage(1); setFilters(value => ({ ...value, warehouse_id: event.target.value })); }}>
+          <option value="">Tất cả kho</option>{warehouses.map(row => <option key={row.id} value={row.id}>{row.code} · {row.name}</option>)}
+        </select></label>
+        <label><span>Sản phẩm</span><select disabled={optionsLoading || Boolean(optionsError)} value={filters.product_id} onChange={event => { setMovementPage(1); setInventoryPage(1); setFilters(value => ({ ...value, product_id: event.target.value })); }}>
+          <option value="">Tất cả sản phẩm</option>{products.map(row => <option key={row.id} value={row.id}>{row.sku} · {row.name}</option>)}
+        </select></label>
+        <div className="internal-sales__option-controls">
+          {hasMoreRows(warehouses.length, warehouseTotal) && <button type="button" disabled={optionsLoading || Boolean(optionsError)} onClick={() => loadMoreOptions('warehouses')}>Tải thêm kho</button>}
+          {hasMoreRows(products.length, productTotal) && <button type="button" disabled={optionsLoading || Boolean(optionsError)} onClick={() => loadMoreOptions('products')}>Tải thêm sản phẩm</button>}
+        </div>
+        <label><span>Từ ngày</span><input type="date" value={filters.from} onChange={event => { setMovementPage(1); setFilters(value => ({ ...value, from: event.target.value })); }} /></label>
+        <label><span>Đến ngày</span><input type="date" value={filters.to} onChange={event => { setMovementPage(1); setFilters(value => ({ ...value, to: event.target.value })); }} /></label>
+        <button type="button" disabled={loading} onClick={() => { setMovementPage(1); setInventoryPage(1); setFilters({ warehouse_id: '', product_id: '', from: '', to: '' }); }}>Xóa lọc</button>
+      </div>
+      {movementView === 'loading' ? <p role="status">Đang tải lịch sử…</p> : movementView === 'error' ? <p role="status">Không tải được lịch sử biến động kho.</p> : movementView === 'empty' ? <p>Chưa có biến động kho.</p> :
+        <div className="internal-sales__table-wrap"><table><thead><tr><th>Thời gian</th><th>Kho</th><th>Sản phẩm</th><th>Loại</th><th>Δ</th><th>Lý do</th></tr></thead>
+          <tbody>{movements.map(row => <tr key={row.id}><td>{new Date(row.occurred_at).toLocaleString('vi-VN')}</td>
+            <td>{row.warehouse_code}</td><td>{row.sku} · {row.product_name}</td><td>{row.movement_type}</td>
+            <td>{row.quantity_delta > 0 ? '+' : ''}{row.quantity_delta}</td><td>{row.reason}</td></tr>)}</tbody></table></div>}
+      <div className="internal-sales__pagination">
+        <button type="button" disabled={loading || movementPage <= 1} onClick={() => setMovementPage(value => value - 1)}>Trang trước</button>
+        <span>Trang {movementPage}</span>
+        <button type="button" disabled={loading || movementPage * 20 >= movementTotal} onClick={() => setMovementPage(value => value + 1)}>Trang sau</button>
+      </div>
+    </section>
+  </div>;
+}

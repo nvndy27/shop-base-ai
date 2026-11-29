@@ -1,65 +1,62 @@
 # Roadmap quản lý bán hàng theo requirements CSDL
 
-Cập nhật 29/10/2026 theo yêu cầu chủ dự án. Chuẩn nghiệm thu: [REQUIREMENTS](REQUIREMENTS.md), gồm tám bảng nghiệp vụ và KT01–KT28. Caption AI được loại khỏi phạm vi hiện tại. Chat, marketplace nhiều shop, thanh toán online, voucher, vận chuyển và payout không thuộc kế hoạch nghiệm thu này; giữ mã đã có, không phát triển tiếp nếu chưa được giao.
+Dữ liệu sales mới nhất 29/11/2026: **7.803 sản phẩm** có liên kết nguồn, 5 danh mục, 1 kho, 7.803 tồn bằng 0; giữ nguyên 100 sản phẩm cũ và đầy đủ 70 tên nguồn dài. Giá VND mẫu đồ án. [Biên bản nhập đầy đủ](SALES_CATALOG_FULL_IMPORT.md) · [Cách dự án hoạt động](HOW_SHOPBASE_WORKS.md). Chưa hoàn tất đơn/Elasticsearch sales hoặc cấp staff.
 
-Roadmap sàn cũ và bằng chứng lịch sử được giữ tại [bản lưu](reference/ROADMAP-marketplace-20261012.md). Không quy đổi trạng thái M0–M7 thành hoàn thành các mốc mới.
+Cập nhật hosted 29/11/2026: project **shopbase** (`rbhqkpjvbnuhhfhwrhdo`) đã có đủ tám bảng nghiệp vụ `sales` + `staff` và hai RPC C1/C2, được SELECT xác minh trực tiếp. Chưa hoàn tất luồng đơn C3/C4, Elasticsearch sales C5 hoặc nghiệm thu hosted. Xem [biên bản triển khai](SALES_HOSTED_DEPLOYMENT.md). Các trạng thái kiểm thử cũ bên dưới giữ bối cảnh theo ngày.
 
-## Trạng thái xuất phát
+Đồng bộ 16/11/2026. Nguồn nghiệm thu: [REQUIREMENTS](REQUIREMENTS.md), tám bảng và KT01–KT28. Quyết định triển khai: [DECISIONS](DECISIONS.md), [SALES_DESIGN](SALES_DESIGN.md). Không triển khai toàn roadmap trong một nhiệm vụ.
 
-- Giữ pnpm, Next.js BFF, Vite/React, TypeScript/Zod, Supabase PostgreSQL/Auth và Elasticsearch; không đổi stack, lockfile hoặc tái tạo ứng dụng.
-- Tái sử dụng cách validate, RPC transaction, khóa hàng, idempotency, outbox/retry và các component form/danh sách. Nghiệp vụ cũ chỉ tái sử dụng sau khi kiểm chứng khớp requirements.
-- Chưa có customers độc lập tài khoản, warehouses hay inventory theo kho–sản phẩm. Danh mục marketplace là nhóm cố định; SKU unique theo product, chưa toàn công ty.
-- Quote/giỏ không phải đơn DRAFT. Luồng cũ giữ kho khi đặt và giảm on_hand khi shipped, khác yêu cầu trừ tồn khi CONFIRMED. Không gắn nhãn lại trạng thái cũ để coi là đạt.
-- Đã kiểm tra trong lượt rà soát 29/10: typecheck, 154 unit, 76 integration, backend build và frontend build đạt; frontend có cảnh báo bundle >500 KB. Đây là kiểm tra mã sàn hiện có, không phải kết quả KT01–KT28. Chưa chạy nghiệm thu dịch vụ thật trong lượt lập roadmap.
-- Các mốc C1–C6 bên dưới đều chưa hoàn thành. C0 chỉ hoàn thành phần baseline tài liệu; thiết kế triển khai còn chờ lát cắt tiếp theo.
+## Phạm vi và trạng thái thực
 
-## Phương án triển khai đề xuất
+Một công ty, nhân viên nội bộ, khách độc lập tài khoản; nhiều kho nhưng một kho xuất mỗi đơn. Caption AI, chat, marketplace mở rộng, thanh toán online, vận chuyển, thuế/giảm giá, giao từng phần và trả hàng sau giao ngoài phạm vi. Giữ mã cũ, không đổi nghĩa commerce hoặc chuyển catalog nguồn thành hàng có tồn.
 
-Bổ sung module bán hàng nội bộ trong cùng repository, đề xuất schema `sales`, API `/api/v1/sales/*` và giao diện `/internal/*`; tên chính thức được chốt ở C0 sau khi rà mã. Tách bảng và luồng nội bộ khỏi `commerce` để không đổi nghĩa đơn, tồn và dữ liệu marketplace đang có. Không nhân bản Auth hoặc tạo app mới. Không tự chuyển dữ liệu cũ hay gán sản phẩm nguồn thành hàng có tồn.
+Giữ stack/cấu trúc hiện có. Module `apps/web/src/server/sales`, schema `sales` và API `/api/v1/sales/*` đã chốt. C1 có API/UI nền; C2 có RPC/API/UI tồn kho. Không gọi tên/module là đề xuất chưa chốt nữa.
 
-Tám bảng nghiệp vụ trong module mới: categories, products, customers, warehouses, inventory, orders, order_items, stock_movements. Bảng kỹ thuật outbox/quyền nếu cần không thay thế tám bảng này và phải giải thích riêng. Thiết kế và migration bổ sung; không sửa migration đã áp dụng, không reset dữ liệu. Khi cần rollback, tắt điểm vào module mới và forward-fix; không xóa lịch sử đơn hoặc kho.
+| Mốc | Trạng thái hiện tại | Cổng hoàn thành và kiểm thử |
+|---|---|---|
+| C0 — Baseline và thiết kế | Thiết kế tám bảng, quyền, limits/retry đã ghi; chính sách index nội bộ được đồng bộ D041. Chưa đóng toàn bộ cổng C0 | Rà đủ KT01–KT28, ERD/DDL, hợp đồng và thiết kế khóa cho phần phụ thuộc; tên index/credentials C5 còn cần chốt trước triển khai |
+| C1 — Dữ liệu nền | Có migration, RPC/API CRUD/detail/phân trang/active/delete và UI bốn nhóm; local Supabase Auth/JWT/PostgREST thật kiểm qua BFF, manager/sales/warehouse, anon/nonstaff/inactive, RLS và DML. Chưa chạy UI bằng trình duyệt hoặc hosted endpoint | KT01–KT05 có test cục bộ/PG; local BFF/Auth đã kiểm DTO hợp lệ và quyền. Direct base-table DML bị chặn; UI browser flow còn cần spot-check. KT06 phần đơn/FK lịch sử ở mốc sau |
+| C2 — Tồn theo kho và lịch sử | Có migration/RPC/API/UI cho phân bổ, list tồn/ledger, IN/OUT/ADJUSTMENT; Supabase local Auth/JWT/PostgREST 38/38 pass; PostgreSQL 17 kiểm concurrency, idempotency, grants, race ngừng kho và fault-injected rollback | KT20/KT27 có bằng chứng local Supabase/PostgreSQL; roles thật qua JWT và rollback qua BFF/PostgREST đã kiểm. Guard kho KT21–KT22 đã kiểm raw PostgreSQL; UI browser flow và KT28 (C4) còn mở |
+| C3 — Đơn nháp và snapshot | Chưa triển khai sales | Đơn luôn có ít nhất một dòng, không trùng sản phẩm; không giữ/trừ tồn; snapshot, đổi khách/lấy giá mới, tổng chính xác từ dòng. KT07–KT08, KT16–KT17, KT26, xóa nháp KT21. UI nháp tối thiểu |
+| C4 — Xác nhận, hoàn tất, hủy | Chưa triển khai sales | Transaction trạng thái/tồn/SALE/CANCEL, khóa sau xác nhận, retry không trừ/hoàn lần hai, cạnh tranh và lỗi giữa bước trên PostgreSQL thật. KT09–KT15, KT18–KT19, KT28; hoàn tất KT16/21/22. UI chuyển trạng thái |
+| C5 — Elasticsearch nội bộ | Chưa triển khai sales; quy tắc không còn cấm index khách/đơn nội bộ | Ba index sản phẩm/khách/đơn riêng tư, quyền đọc/ghi riêng, mã chính xác ưu tiên, chuẩn phone, phân trang/detail DB; ES lỗi không hủy nghiệp vụ; retry/reindex hai lần không trùng/stale. KT23–KT25, UI tìm kiếm |
+| C6 — Giao diện và nghiệm thu tổng | Chưa triển khai | Nối đầy đủ màn nội bộ, loading/error/empty, seed sales có khai báo, hướng dẫn khởi tạo/khôi phục index; chạy độc lập đủ KT01–KT28, lưu actual/expected và bằng chứng dịch vụ thật |
 
-## Các mốc và điều kiện nghiệm thu
+Thứ tự: **C0 → C1 → C2 → C3 → C4 → C5 → C6**. Pha 1 chốt phần C0 cần cho C1/C2 rồi làm C1–C2; Pha 2 gồm C3–C4; Pha 3 gồm C5–C6. C0 tổng thể còn các quyết định phụ thuộc C5 và tiếp tục được rà trước phần liên quan. Không cần làm AI/chat/onboarding shop trước sales. C1–C5 có UI tối thiểu theo từng phần, không dồn toàn bộ UI đến C6. Không quy đổi test/mốc marketplace M0–M7 thành hoàn thành C0–C6.
 
-| Mốc | Kết quả cần bàn giao | Điều kiện hoàn thành | Ca nghiệm thu |
+## Kế hoạch giao hàng 3 tuần (16/11–06/12/2026)
+
+Đây là mục tiêu nén ba tuần (16/11–06/12/2026), không phải cam kết lịch cứng. C1/C2 code, UI, Auth/JWT/PostgREST trên Supabase local và PostgreSQL thật đã có bằng chứng; còn spot-check UI bằng trình duyệt. Hosted Supabase dev endpoint chưa cấu hình và không được dùng production. Stack local đã áp 11 migration, kiểm JWT theo role và fault injection. Elasticsearch dev cần chuẩn bị song song Pha 2/3. Dành ngày cuối mỗi tuần cho tích hợp và buffer. Nếu cổng trễ, dời pha sau nhưng giữ nguyên yêu cầu và bằng chứng; không thay PostgreSQL thật bằng PGlite.
+
+| Pha / tuần | Kết quả cuối tuần | Phụ thuộc | Cổng nghiệm thu |
 |---|---|---|---|
-| C0 — Chốt baseline và thiết kế | Requirements nguồn, bản đồ gap, ERD/DDL đề xuất, API và ma trận quyền tối thiểu | Chốt đường dẫn/module, kiểu tiền/giới hạn tổng, cách so reason khi retry, kế hoạch migration và chính sách index nội bộ; không còn xung đột chưa được ghi nhận | Danh sách đủ KT01–KT28 |
-| C1 — Dữ liệu nền | Migration và API danh mục, sản phẩm, khách, kho; chuẩn hóa dùng chung; dữ liệu mẫu có khai báo | SKU/mã/phone UNIQUE ở DB; CRUD và ngừng/xóa đúng tham chiếu; khách không cần Auth; RLS/grants và allow/deny đạt | KT01–KT06, phần dữ liệu nền KT21–KT22 |
-| C2 — Tồn theo kho và lịch sử | Phân bổ tồn 0, nhập/xuất/điều chỉnh, tra cứu biến động | Khóa cặp kho–sản phẩm; tồn và ledger cùng transaction; request_key chống lặp/xung đột; lịch sử không sửa/xóa; kho ngừng bị chặn | KT20, KT27; phần kho KT21–KT22, chuẩn bị KT28 |
-| C3 — Đơn nháp và snapshot | CRUD đơn DRAFT và dòng, chọn khách/kho, sửa người nhận, chủ động lấy giá mới | Ít nhất một dòng, không trùng sản phẩm; nháp không giữ/trừ kho; snapshot không tự đổi theo dữ liệu nguồn; tổng tính từ dòng, không lưu cột tổng | KT07–KT08, KT16–KT17, KT26; xóa nháp KT21 |
-| C4 — Xác nhận, hoàn tất và hủy | State machine và transaction trừ/hoàn tồn, SALE/CANCEL | CONFIRMED trừ đúng kho một lần; COMPLETED không trừ thêm; hủy xác nhận hoàn một lần; khóa nội dung sau xác nhận; rollback toàn bộ và cạnh tranh đúng trên PostgreSQL thật | KT09–KT15, KT18–KT19, KT28; hoàn tất KT16, KT21–KT22 |
-| C5 — Elasticsearch nội bộ | Ba index sản phẩm/khách/đơn, query, outbox/retry, lệnh nạp và nạp lại | Ưu tiên mã chính xác, phone chuẩn hóa, phân trang, detail đọc DB; ES lỗi không hủy nghiệp vụ; reindex hai lần không trùng/stale; kiểm quyền ở backend | KT23–KT25 |
-| C6 — Giao diện và nghiệm thu tổng | Màn nội bộ đầy đủ, E2E và hướng dẫn khởi tạo/demo/khôi phục index | Chạy độc lập đủ 28 ca và lưu actual/expected; UI có loading/error/empty; không lộ PII/secret; không dùng mock thành công để nghiệm thu | KT01–KT28 đầy đủ |
+| **Pha 1 — 16–22/11: C0 nền, C1, C2** | Chốt phần C0 cần cho C1/C2: requirements, ERD, bảng/quyền/constraint và migration review; C1/C2 API/BFF, Auth/JWT/PostgREST local và rollback đã có expected/actual. Còn spot-check UI bằng trình duyệt. Các quyết định C0 phụ thuộc C5 vẫn mở tới Pha 3. | Supabase local stack đã khởi động; migration history đã rà; không cần hosted credentials hoặc Elasticsearch cho Pha 1. Không dùng production. | KT01–KT05, KT20, KT27 và phần C1/C2 của KT21–KT22. JWT role allow/deny, direct DML, PostgREST và rollback đã kiểm trên local stack; UI browser spot-check còn mở. KT02 race code/SKU/phone, cạnh tranh tồn, retry key và hai thứ tự race ngừng kho/biến động đã có raw PostgreSQL evidence. KT06 phần đơn, KT07–KT19, KT23–KT26, KT28 thuộc pha sau. |
+| **Pha 2 — 23–29/11: C3, C4** | Làm đơn DRAFT/dòng/snapshot/giá/tổng, sau đó xác nhận/hoàn tất/hủy cùng UI tối thiểu. | Pha 1 và Auth/JWT gate đạt; migration history dev đã rà. Mỗi mutation tồn và ledger cùng transaction; RPC chỉ mở sau khi rà quyền/idempotency. Mặc định mỗi transaction sửa một đơn; nếu thao tác nhiều đơn phải khóa tất cả order ID theo thứ tự UUID trước mutation và retry deadlock. | KT06–KT19, KT26, KT28 và phần C3/C4 KT21–KT22: xóa DRAFT nguyên tử; đủ tồn mới xác nhận; SALE/CANCEL đúng một lần; inactive dữ liệu chặn đơn mới nhưng không chặn hoàn tất/hủy đã xác nhận. Cạnh tranh/rollback phải kiểm trên PostgreSQL thật. |
+| **Pha 3 — 30/11–06/12: C5, C6 và nghiệm thu** | Tạo ba index Elasticsearch riêng tư, đồng bộ/retry/reindex; hoàn thiện UI, seed được khai báo và hướng dẫn; chạy lại đủ 28 ca, sửa lỗi còn lại. | Pha 2 đạt; PostgreSQL/Auth dev và Elasticsearch dev hoạt động, quyền index riêng cùng kịch bản lỗi/khôi phục sẵn sàng. | KT23–KT25; KT01–KT28 chạy lại độc lập với expected/actual, lệnh, môi trường và bằng chứng. Race/rollback cần PostgreSQL thật; allow/deny cần JWT qua Auth/PostgREST; tìm kiếm phải thử lúc Elasticsearch ngừng và khi khôi phục. |
 
-C1 → C2 → C3 → C4 → C5 → C6 là thứ tự ưu tiên. Mỗi C1–C5 bổ sung giao diện tối thiểu cho phần vừa làm để kiểm tra sớm; C6 nối luồng và hoàn thiện, không dồn toàn bộ UI đến cuối. Không cần hoàn thành chat, AI, thanh toán hoặc onboarding shop trước C1.
+**Ranh giới bằng chứng:** `pnpm check` (gồm integration PGlite) và frontend build là kiểm tra cục bộ, không chứng minh PostgreSQL nhiều connection, quyền Auth hay giao dịch thật. Các ca race/rollback KT02, KT11, KT18–KT19, KT27–KT28 cần PostgreSQL dev thật; allow/deny cần JWT thật qua Auth/PostgREST; KT23–KT25 cần Elasticsearch dev thật. KT21–KT22 được chia theo phần dữ liệu có ở từng pha, nhưng chỉ kết luận toàn bộ sau khi đã chạy lại đủ KT01–KT28 độc lập ở Pha 3. Không chuyển trạng thái C1–C6 sang đạt nếu thiếu bằng chứng của cổng tương ứng.
 
-## Những quy tắc phải giữ khi triển khai
+## Những quy tắc xuyên suốt
 
-- Giá VND nguyên, không âm, đúng NUMERIC(14,0); không tiếp tục giới hạn giá marketplace 1.000–100.000.000 như yêu cầu mới. Số lượng nguyên, kiểm giới hạn và tràn tổng ở server.
-- Khóa chính ghép của inventory là warehouse_id + product_id; order_items là order_id + product_id. FK lịch sử RESTRICT/NO ACTION; không cascade xóa lịch sử.
-- Đơn DRAFT chưa giữ kho. Xác nhận kiểm lại khách, kho, sản phẩm và danh mục active; thiếu một dòng rollback cả đơn. Sau xác nhận khóa khách/người nhận/kho/dòng/giá.
-- SALE/CANCEL liên kết đúng kho, sản phẩm, lượng của đơn; unique có điều kiện theo order/product/type, request_key riêng mỗi biến động. Hủy nháp không tạo CANCEL.
-- Mọi thao tác kho dùng cùng chiến lược khóa, thứ tự khóa ổn định; retry không tạo side effect mới. Thử lỗi giữa các bước để chứng minh rollback, không chỉ kiểm kết quả thành công.
-- Tổng đơn và tên sản phẩm index lấy từ chi tiết snapshot, không lấy dữ liệu sản phẩm hiện tại. Elasticsearch không quyết định giá, tồn hoặc trạng thái đơn.
-- Khách hàng nghiệp vụ không cần tài khoản. Giữ bảo vệ server/RLS cho dữ liệu riêng hiện có; yêu cầu không bắt buộc login không có nghĩa mở API nội bộ hoặc tắt RLS.
+- Giá VND nguyên 0..99999999999999 (NUMERIC(14,0)); quantity/delta và tràn tổng kiểm ở server/DB. Trần triển khai riêng ở SALES_DESIGN; không áp giá/quantity marketplace cũ.
+- Tám bảng: categories, products, customers, warehouses, inventory, orders, order_items, stock_movements. Staff/outbox là kỹ thuật, không thay bảng nghiệp vụ. Hai PK ghép: inventory(kho,sản phẩm) và order_items(đơn,sản phẩm).
+- DRAFT không giữ kho; CONFIRMED kiểm active và đủ mọi dòng rồi trừ một lần; COMPLETED không trừ thêm; hủy xác nhận hoàn kho gốc một lần. Không sửa nội dung từ CONFIRMED, không hủy COMPLETED hoặc mở lại CANCELLED.
+- Tồn và ledger cùng transaction, khóa theo thứ tự ổn định giữa mọi mutation; request_key và UNIQUE ngăn lặp. SALE/CANCEL đúng kho/sản phẩm/lượng của đơn. Gây lỗi giữa bước để kiểm rollback.
+- Snapshot không đổi theo hồ sơ nguồn, tổng tính từ dòng không lưu cột tổng; Elasticsearch không quyết định giá/tồn/trạng thái. FK lịch sử RESTRICT/NO ACTION, không xóa dây chuyền.
+- Auth không bắt buộc theo đề bài không có nghĩa tắt RLS/mở API riêng tư. Staff do nguồn quyền tin cậy cấp, không metadata/shop role. Không tự sửa cloud/history/production.
 
-## Điểm cần giải quyết trước phần phụ thuộc
+## Trạng thái bàn giao sau Pha 1
 
-1. **Index riêng tư:** requirements yêu cầu tìm khách/đơn nội bộ, còn AGENTS hiện giới hạn ES ở dữ liệu công khai. Đề xuất index và credentials riêng, chỉ BFF được truy cập, không chứa chat/token. Trước C5 cần chủ dự án cho phép và cập nhật quy tắc nguồn tương ứng; tài liệu này chưa sửa AGENTS và chưa cho phép đưa PII vào ES. C1–C4 vẫn tiến hành được.
-2. **Giới hạn số và retry:** đề xuất số lượng theo INTEGER với trần nghiệp vụ rõ ràng, tổng tính chính xác và chặn vượt ngưỡng đã chốt. Đề xuất reason là một phần nội dung so sánh idempotency sau chuẩn hóa; đây là lựa chọn triển khai cần ghi quyết định ở C0, không sửa nghĩa requirements nguồn.
-3. **Môi trường:** dùng Supabase local/dev riêng. Rà trạng thái và history trước apply; thiếu Docker/credential thì làm schema/contracts/test độc lập, ghi rõ phần tích hợp chưa kiểm chứng. Không chạy runner cũ tạo đơn marketplace để chứng minh luồng sales đã đạt.
+1. Core C1/C2, API/BFF và UI đã có; 38/38 kiểm tra Auth/JWT/PostgREST thật trên Supabase local cùng unit/integration/build pass. Bằng chứng tại [TESTING](TESTING.md).
+2. Chưa kiểm màn `/internal/sales` bằng trình duyệt; hosted dev endpoint chưa cấu hình. Không dùng production hoặc fixture bootstrap làm bằng chứng Auth.
+3. Tiếp theo spot-check UI, rồi làm C3/C4 theo Pha 2; không đổi requirements hoặc làm lấn marketplace/chat.
 
-## Lát cắt nên thực hiện ngay
+Prompt gợi ý:
 
-**C0 kỹ thuật + C1 backend:** rà hướng dẫn apps/web, thiết kế tám bảng và quyền, chốt hợp đồng chuẩn hóa; thêm migration bổ sung cho bốn bảng danh mục/sản phẩm/khách/kho và API CRUD, kèm kiểm UNIQUE đồng thời, validation và allow/deny. Kết thúc bằng bằng chứng KT01–KT06 và phần nền của KT21–KT22. Chưa triển khai toàn bộ roadmap trong cùng một nhiệm vụ.
+> Đọc AGENTS, README, ROADMAP, REQUIREMENTS, SALES_DESIGN, API và TESTING. Tiếp tục từ code C1/C2; không viết lại requirements. Supabase local Auth/JWT/PostgREST đã đạt 38/38; kiểm UI `/internal/sales` bằng trình duyệt, ghi actual và lỗi tìm được. Sau đó bắt đầu C3/C4 theo KT06–KT19, KT26, KT28; mọi mutation tồn cùng ledger trong transaction, có kiểm PostgreSQL thật. Không dùng production; cập nhật roadmap theo bằng chứng.
 
-## Điều kiện hoàn thành
+## Bằng chứng và giới hạn
 
-Mỗi mốc ghi rõ mã đã có, test đã chạy và môi trường kiểm tra. Tests PGlite không thay test nhiều connection PostgreSQL; build không thay test quyền. Mốc chỉ hoàn thành khi đạt điều kiện trong bảng; ca chưa chạy phải ghi chưa kiểm chứng. Nghiệm thu đồ án khác điều kiện production: deploy, thao tác dữ liệu thật và thu tiền vẫn cần ủy quyền riêng.
+Ngày 16/11, C1/C2 có kiểm PGlite, raw PostgreSQL 17.11 và Supabase local thật: migration chain, unique race, concurrency, Auth/JWT/PostgREST theo role, DML/RLS, idempotency và fault-injected rollback; xem [TESTING](TESTING.md). Chưa kiểm hosted endpoint hoặc UI bằng trình duyệt. C5 được phép thiết kế theo requirements và D041 nhưng chưa có index hay credential sales, không tự xuất PII thật. Các runner marketplace/chat không chứng minh sales.
 
-
-## Tiến độ lát cắt 29/10/2026 — C0 kỹ thuật + C1 backend
-
-- C0 **hoàn thành một phần**: đã đối chiếu requirements, chốt module/schema/API, thiết kế tám bảng/quan hệ, quyền, limits và retry; xem [SALES_DESIGN](SALES_DESIGN.md). Còn chờ quyết định index riêng tư xung đột AGENTS trước C5.
-- C1 **đã triển khai, chưa hoàn thành nghiệm thu**: migration bổ sung bốn bảng nền, contracts/RPC/API CRUD/pagination/active/delete và test cục bộ. KT01–KT06 phần nền và KT21–KT22 phần category/active có bằng chứng PGlite/HTTP; concurrency PostgreSQL nhiều connection và Supabase thật chưa kiểm do Docker socket không truy cập được. Không gộp phần số lượng đơn/lịch sử chưa tồn tại vào kết quả đạt.
-- Bước tiếp theo: chạy migration trên dev PostgreSQL/Supabase được phép sau rà history, kiểm allow/deny qua Auth/PostgREST và race hai connection cho code/SKU/phone; hoàn tất C1 trước khi mở C2. Không tự triển khai C2–C6 trong lượt này. Chi tiết kết quả [TESTING](TESTING.md), quyết định D040.
+Mỗi milestone cần ghi mã đã có, lệnh thực chạy, môi trường, expected/actual và phần chưa kiểm. Nghiệm thu đồ án khác production: vận hành còn cần quyền, rate limit, giám sát, backup/restore và ủy quyền deploy riêng. [Roadmap cũ](reference/ROADMAP-marketplace-20261012.md) chỉ lưu lịch sử.

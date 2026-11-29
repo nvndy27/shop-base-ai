@@ -98,7 +98,7 @@ export default function Settings() {
     {loading ? <p role="status">{t("Đang kiểm tra phiên đăng nhập...")}</p> : !user ? (
       <section className="profile-section">
         <h2>{t("Tài khoản của bạn")}</h2>
-        <p>{t("Đăng ký bằng mã gửi tới email, không cần mật khẩu. Bạn có thể thêm số điện thoại sau.")}</p>
+        <p>{t("Đăng ký bằng email và mật khẩu. Bạn có thể thêm số điện thoại sau.")}</p>
         <Link className="button-primary" to="/auth">{t("Đăng nhập / Tạo tài khoản")}</Link>
         {sessionError && <p role="alert">{sessionError}</p>}
       </section>

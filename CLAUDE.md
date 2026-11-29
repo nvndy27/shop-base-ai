@@ -1,4 +1,4 @@
-# Claude Code — sàn thương mại điện tử
+# Claude Code — quản lý bán hàng nội bộ theo requirements CSDL
 
 @AGENTS.md
 
@@ -13,4 +13,4 @@
 
 ## Bàn giao
 
-Nêu đường dẫn đã sửa, tiêu chí nghiệm thu đạt/chưa đạt, kiểm tra thực chạy, blocker và việc tiếp theo. Không đánh dấu production-ready khi các điều kiện M7 chưa được xác minh.
+Nêu đường dẫn đã sửa, milestone C0–C6 và mã KT đạt/chưa đạt, kiểm tra thực chạy, blocker và việc tiếp theo. Đọc REQUIREMENTS khi xử lý nghiệp vụ, SALES_DESIGN khi xử lý sales; không tiếp tục roadmap M0–M7 cũ. Phân biệt có mã, kiểm cục bộ và nghiệm thu dịch vụ thật. Đạt KT01–KT28 là nghiệm thu môn học, không phải production-ready; vận hành còn cần kiểm quyền, backup/restore, quota, giám sát và ủy quyền deploy riêng.

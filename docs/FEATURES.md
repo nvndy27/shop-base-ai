@@ -13,6 +13,8 @@ Nguồn nghiệp vụ duy nhất cho giai đoạn hiện tại là [REQUIREMENTS
 | Tìm kiếm | Elasticsearch cho sản phẩm/khách/đơn, ưu tiên mã chính xác, phân trang, phân biệt lỗi dịch vụ và không có kết quả, nạp lại có kiểm chứng |
 | Nghiệm thu | Validation tại server/DB, dữ liệu mẫu, hướng dẫn chạy và đủ KT01–KT28 |
 
-Nhân viên quản lý, bán hàng và kho là các nhóm sử dụng. Auth và phân quyền nâng cao không bắt buộc trong baseline môn học; triển khai trên nền hiện có vẫn phải kiểm quyền server, bảo vệ PII và giữ RLS. Ma trận quyền tối thiểu sẽ chốt ở C0.
+Nhân viên quản lý, bán hàng và kho là các nhóm sử dụng. Auth và phân quyền nâng cao không bắt buộc trong baseline môn học; triển khai trên nền hiện có vẫn phải kiểm quyền server, bảo vệ PII và giữ RLS. Ma trận C1 đã chốt tại [SALES_DESIGN](SALES_DESIGN.md): manager CRUD cả bốn nhóm, sales đọc nền và ghi customers, warehouse đọc nền; quyền tồn/đơn bổ sung trong C2–C4. Không cấp quyền từ metadata hoặc shop role.
+
+Trạng thái 08/11/2026: backend C1 bốn bảng nền có mã/test cục bộ, chưa UI hoặc nghiệm thu thật; tồn/đơn/ledger/search sales chưa triển khai. Tìm kiếm khách/đơn dùng index riêng tư theo AGENTS/D041, không còn blocker quy tắc chỉ index công khai; C5 vẫn cần chốt cấu hình và kiểm thực. Xem [TESTING](TESTING.md), không coi bảng chức năng trên là danh sách đã hoàn thành.
 
 Không đưa caption AI, chat, thanh toán online, thuế/giảm giá, chia đơn nhiều kho, giao từng phần hoặc trả hàng sau giao vào phạm vi hiện tại. Không xóa mã/tài liệu lịch sử để thực hiện việc đổi ưu tiên.

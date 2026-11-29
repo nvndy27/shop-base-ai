@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { createPath, Navigate, useLocation } from 'react-router-dom';
 import { client, authService, configurationError } from './client';
 import { authMessage } from './service';
 import { AuthContext, useAuth } from './context';
@@ -42,7 +42,8 @@ export function AuthProvider({ children }) {
 
 export function RequireAuth({ children }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) return <div className="container"><p>Đang kiểm tra phiên đăng nhập...</p></div>;
-  if (!user) return <Navigate to="/auth" replace />;
+  if (!user) return <Navigate to="/auth" replace state={{ returnTo: createPath(location) }} />;
   return children;
 }

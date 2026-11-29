@@ -1,3 +1,5 @@
+> **Phạm vi lịch sử — cập nhật 08/11/2026:** tài liệu này phục vụ mã/tích hợp trước khi đổi sang bán hàng nội bộ. Không dùng làm roadmap hiện hành hoặc bằng chứng đạt KT01–KT28. Xem [REQUIREMENTS](REQUIREMENTS.md), [ROADMAP](ROADMAP.md) và [TESTING](TESTING.md). Kết quả/cấu hình bên dưới chỉ đúng theo lần kiểm được ghi; không tự chạy lại script, migration hay thao tác cloud.
+
 # Dữ liệu demo thương mại điện tử
 
 Đã chuẩn bị snapshot cục bộ: 32 sản phẩm, 14 danh mục, 3 shop giả lập, 3 giỏ và 3 đơn minh họa. Dùng chung ở Home/ProductDetail và `/demo/cart`, `/demo/orders`. Cart/orders của tài khoản thật không nhận fixture này.

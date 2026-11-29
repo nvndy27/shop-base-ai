@@ -27,7 +27,7 @@ enabled = true
 port = 54323
 api_url = "http://127.0.0.1"
 
-[inbucket]
+[local_smtp]
 enabled = false
 
 [storage]
@@ -44,6 +44,7 @@ enable_signup = true
 [auth.email]
 enable_signup = true
 double_confirm_changes = true
+# Local development only. Supabase issues a session immediately after signup.
 enable_confirmations = false
 
 [auth.sms]

@@ -1,89 +1,45 @@
-> Phạm vi cập nhật 29/10/2026: [REQUIREMENTS](REQUIREMENTS.md) là chuẩn nghiệm thu hiện hành; [ROADMAP](ROADMAP.md) quy định mốc C0–C6. Tài liệu bên dưới mô tả thiết kế/mã marketplace trước khi đổi phạm vi, chưa phải đặc tả triển khai module nội bộ. Caption AI ngoài phạm vi. Các bảo vệ dữ liệu, quyền và bí mật hiện có vẫn phải giữ; cập nhật chi tiết phần liên quan trong từng mốc.
+# Cơ sở dữ liệu bán hàng nội bộ
 
-# Mô hình dữ liệu và quyền
+Dữ liệu sales mới nhất 29/11/2026: **7.803 sản phẩm** có liên kết nguồn, 5 danh mục, 1 kho, 7.803 tồn bằng 0; giữ nguyên 100 sản phẩm cũ và đầy đủ 70 tên nguồn dài. Giá VND mẫu đồ án. [Biên bản nhập đầy đủ](SALES_CATALOG_FULL_IMPORT.md) · [Cách dự án hoạt động](HOW_SHOPBASE_WORKS.md). Chưa hoàn tất đơn/Elasticsearch sales hoặc cấp staff.
 
-Đây là thiết kế schema, không phải SQL có thể áp dụng ngay. Migration phải kèm constraint, policy, grant và test tương ứng; không suy ra an toàn từ tên bảng.
+Cập nhật hosted 29/11/2026: project **shopbase** (`rbhqkpjvbnuhhfhwrhdo`) đã có đủ tám bảng nghiệp vụ `sales` + `staff` và hai RPC C1/C2, được SELECT xác minh trực tiếp. Chưa hoàn tất luồng đơn C3/C4, Elasticsearch sales C5 hoặc nghiệm thu hosted. Xem [biên bản triển khai](SALES_HOSTED_DEPLOYMENT.md). Các trạng thái kiểm thử cũ bên dưới giữ bối cảnh theo ngày.
 
-Schema M1 ở `supabase/migrations/202610010001_identity_and_shops.sql` đã áp dụng cloud. Profiles/user_roles/addresses/shops/shop_members có RLS; audit ở private schema. Bằng chứng M1 và phần Supabase thật chưa kiểm chứng: `BACKEND_VERIFICATION.md`. Catalog nguồn và marketplace được bổ sung theo trạng thái bên dưới; bảng chat/payment/caption vẫn chưa triển khai.
+Nguồn nghiệp vụ và field/kiểu/độ dài: [REQUIREMENTS §4–5](REQUIREMENTS.md). Thiết kế chi tiết, limits, ma trận quyền và kế hoạch migration: [SALES_DESIGN](SALES_DESIGN.md). Bản marketplace cũ: [DATABASE-marketplace-baseline](DATABASE-marketplace-baseline.md), không phải schema nghiệm thu sales.
 
-Cập nhật D032: migration `202610030003_marketplace_cod.sql` bổ sung schema commerce không expose trực tiếp qua PostgREST, gồm sản phẩm/variants/inventory/movements/assets/cart/quotes/orders/shop_orders/items/reservations/events/outbox. Có RLS, grants và transaction RPC; đã kiểm cục bộ, chưa apply cloud. Storage ở migration 004. Xem [COURSE_COMMERCE](COURSE_COMMERCE.md); không replay schema M1 đã áp dụng.
+## Schema và quan hệ
 
-Schema M1 đã áp dụng lên Supabase dự án được chỉ định sau xác nhận riêng; verifier SQL roles thực pass. Không chạy lại migration hoặc chỉnh file đã áp dụng. A/B qua Auth/PostgREST thật và race nhiều connection chưa kiểm chứng.
+Module mới dùng schema `sales`, tách khỏi `commerce`, catalog nguồn và chat. Khách hàng không FK Auth. UUID cho sáu bảng đơn khóa; inventory/order_items dùng PK ghép. Timestamps TIMESTAMPTZ do hệ thống cấp, tiền NUMERIC(14,0) nguyên không âm.
 
-## Nhóm bảng
-
-| Bảng | Cột/chức năng chính |
-|---|---|
-| profiles | user_id FK auth.users, display_name, avatar_asset_id, status; không chứa role tự sửa |
-| user_roles | user_id, role/permission, granted_by; backend/quản trị cấp |
-| addresses | id, user_id, thông tin người nhận và địa chỉ, default |
-| shops | id, owner_user_id, slug unique, name, status, moderation_reason |
-| shop_members | shop_id, user_id, role, active; unique cặp |
-| categories | id, parent_id, slug, name, active; chống chu kỳ |
-| products | id, shop_id, category_id, title, description, status, version, published_at |
-| product_variants | id, product_id, sku, attributes, price_vnd, active; unique product+sku |
-| inventory | variant_id, on_hand, reserved, version; available = on_hand - reserved |
-| inventory_movements | variant_id, delta, reason, reference, actor, thời điểm; ledger audit |
-| assets | id, shop/owner, bucket/key, purpose, mime, size, moderation_status |
-| product_images | product_id, asset_id, position; asset phải thuộc shop |
-| carts / cart_items | user_id, variant_id, quantity; unique cart+variant; không chốt giá |
-| orders | id, buyer_id, currency, totals, address_snapshot, idempotency_key |
-| shop_orders | id, order_id, shop_id, status, totals, shipping_snapshot |
-| order_items | shop_order_id, variant_id, quantity, title/SKU/price snapshot, subtotal |
-| stock_reservations | order_id, variant_id, quantity, expires_at, status |
-| order_events | suborder, from/to state, actor, reason, timestamp |
-| payment_attempts | order_id, provider, provider_ref unique, amount, status, request_key |
-| webhook_events | provider, event_id unique theo provider, digest, processing_status |
-| refunds | payment_id, shop_order/item scope, amount, status, provider_ref, idempotency_key |
-| reviews | order_item_id unique, buyer_id, rating 1–5, text, moderation_status |
-| conversations | id, buyer_id, shop_id, optional product/order scope |
-| conversation_members | conversation_id, user_id, active, last_read_message_id |
-| messages | id, conversation_id, sender_id, body/kind, client_message_id, created_at |
-| message_attachments | message_id, asset_id; asset private, đã scan |
-| user_blocks / reports | chủ thể chặn, target; báo cáo có case scope |
-| caption_jobs | shop/product/asset, requested_by, state, model_version, output, accepted_at |
-| outbox_events | entity_id/version/type, payload tối thiểu, available_at, attempts, lease |
-| audit_logs | actor, action, resource, before/after đã lọc, case_id, request_id |
-
-Giai đoạn sau mới thêm vouchers/redemptions, shipments, disputes, settlements/payouts theo hợp đồng đã chốt. Không tạo wallet balance như nguồn tiền thật.
-
-## Ràng buộc bắt buộc
-
-- Giá/amount không âm; quantity > 0 và có giới hạn; currency MVP chỉ VND. on_hand >= 0, reserved >= 0, reserved <= on_hand.
-- Inventory FK variant, product FK shop. Khi tạo order item phải xác nhận variant thuộc đúng shop của suborder; constraint ghép hoặc transaction kiểm tra không đủ chỉ kiểm ở client.
-- Shop membership không cho client tự sửa role. Product owner không đổi shop_id bằng update.
-- Snapshot đơn giữ nguyên giá/thuộc tính lúc đặt; không cập nhật theo product hiện tại.
-- Một default address/user qua partial unique index. Một review/order item; một tin theo conversation+sender+client_message_id chống retry trùng.
-- Payment/refund reference và idempotency dùng unique constraint, không chỉ check rồi insert gây race.
-- Không cascade xóa user/product làm mất order_items, payments, audit. Soft delete/ẩn PII theo retention; snapshot cá nhân cũng phải nằm trong quy trình xóa hoặc giữ có lý do.
-- Index phục vụ buyer orders, shop orders theo trạng thái/time, messages theo conversation+created_at+id, membership, outbox pending và variant search.
-
-## Chính sách RLS/GRANT
-
-| Tài nguyên | Đọc | Ghi |
+| Bảng | Khóa/quan hệ và vai trò | Trạng thái mã |
 |---|---|---|
-| Profiles private/addresses/cart | Chính chủ đang active | Chính chủ, allowlist cột |
-| Public shop/product projection | Chỉ active/published | Không public write |
-| Shop data | Thành viên active có permission | Backend kiểm permission + trạng thái |
-| Orders | Buyer parent; shop member chỉ suborder của shop | Qua backend transaction |
-| Payment/refund/webhook/outbox | Buyer DTO tối thiểu; finance đúng quyền | Backend/worker riêng |
-| Chat | Thành viên được cấp scope | Gửi qua backend, sender từ phiên |
-| Caption | Shop permission phù hợp | Backend/worker, owner asset bắt buộc |
-| Audit | Quyền auditor/case phù hợp | Insert từ backend, không sửa bởi client |
+| categories | UUID PK, code UNIQUE; một danh mục nhiều sản phẩm | C1 có migration |
+| products | UUID PK, SKU UNIQUE toàn công ty, FK category; không lưu tồn chung | C1 có migration |
+| customers | UUID PK, code và phone chuẩn +84 UNIQUE; hồ sơ độc lập tài khoản | C1 có migration |
+| warehouses | UUID PK, code UNIQUE; địa điểm chứa hàng | C1 có migration |
+| inventory | PK(warehouse_id,product_id), FK kho/sản phẩm, quantity >=0 mặc định 0 | C2 migration/RPC/API có; direct DML bị chặn |
+| orders | UUID PK, code UNIQUE, FK customer/warehouse; snapshot người nhận và trạng thái/thời điểm; không cột tổng | C3–C4 chưa triển khai |
+| order_items | PK(order_id,product_id), FK đơn/sản phẩm; snapshot tên/đơn giá, lượng >0 | C3 chưa triển khai |
+| stock_movements | UUID PK, FK ghép inventory; order_id tùy loại; request_key UNIQUE | C2 thủ công có; SALE/CANCEL thuộc C4 |
 
-Ưu tiên private schema cho bảng nghiệp vụ nội bộ; public view/DTO chỉ expose field cần thiết. View phải kiểm tra cơ chế invoker/RLS thực tế; không vô tình chạy với quyền owner bypass policy. RLS không phân quyền cột: dùng column grants, view hoặc API cho role/status/balance.
+Quan hệ sản phẩm–kho N:N qua inventory; sản phẩm–đơn N:N qua order_items. Đơn luôn có ít nhất một dòng. Staff/outbox là bảng kỹ thuật, không thay tám bảng nghiệp vụ.
 
-Service-role/secret có thể bypass RLS: không coi RLS bảo vệ query đặc quyền. Tách đường query gắn JWT user cho dữ liệu người dùng và đường đặc quyền cho job; đường đặc quyền luôn kiểm quyền ở service, query scope rõ ràng. Function SECURITY DEFINER chỉ khi cần, đặt search_path an toàn, revoke EXECUTE không cần thiết, kiểm `auth.uid()`/actor; không tạo RPC cho mọi user sửa tồn hay payment.
+## Constraint và transaction bắt buộc
 
-## Checkout và giữ kho
+- UNIQUE mã/SKU/phone cả bản ghi inactive; backend và DB chuẩn hóa cùng quy tắc §3.3. Không tự cắt/làm tròn dữ liệu sai. Giá phải kiểm số/nguyên/range **trước** ép NUMERIC(14,0).
+- FK lịch sử RESTRICT/NO ACTION; không cascade từ khách/sản phẩm/kho sang lịch sử. Xóa DRAFT hợp lệ xóa dòng rồi đơn cùng transaction. Inventory chỉ xóa khi quantity=0 và chưa có ledger.
+- DRAFT không giữ/trừ tồn. Xác nhận kiểm active khách/kho/sản phẩm/category và tất cả dòng đủ tồn; cập nhật tồn, SALE và trạng thái cùng transaction. Khóa nội dung sau CONFIRMED. COMPLETED không đổi tồn; hủy xác nhận hoàn kho gốc/CANCEL đúng một lần. Không hủy COMPLETED/mở lại CANCELLED.
+- Ledger không UPDATE/DELETE. IN/CANCEL dương, OUT/SALE âm, ADJUSTMENT khác 0; chỉ SALE/CANCEL gắn đơn. Partial UNIQUE(order_id,product_id,movement_type) cho SALE/CANCEL; kiểm khớp kho/sản phẩm/lượng và SALE trước CANCEL, không chỉ FK order.
+- Mọi mutation kho dùng cùng chiến lược khóa theo thứ tự ổn định. C2 đã có guard ngừng kho khi tồn dương hoặc còn đơn DRAFT/CONFIRMED; phân bổ và biến động khóa kho cùng inventory. C3/C4 phải giữ cùng khóa kho khi tạo nháp/xác nhận để tránh race điều kiện.
+- Dữ liệu inactive chặn xác nhận mới; đơn đã xác nhận vẫn được hoàn tất/hủy. Snapshot giá/tên/người nhận không cập nhật từ nguồn; tổng tính chính xác từ dòng. Thời điểm/trạng thái nhất quán theo REQUIREMENTS §4.6.
 
-Một transaction SQL/RPC server-authorized: kiểm user/shop/SKU → lấy giá và phí hiện hành → giữ kho bằng row lock hoặc conditional update → tạo order/suborders/items snapshots → reservations/outbox → commit. Nhiều HTTP request Supabase liên tiếp không tương đương transaction.
+## Quyền hiện có C1/C2
 
-Khóa SKU theo thứ tự ổn định để giảm deadlock. Timeout thanh toán thì worker release reservation nguyên tử và idempotent. Khi shipped, giảm on_hand và reserved một lần; cancel thì release reserved một lần. Webhook paid đến sau expiry phải kiểm lại kho, đưa vào xử lý exception/hoàn tiền nếu không thực hiện được; không tự xác nhận đơn thiếu hàng.
+`sales.staff` do quản trị tin cậy cấp, role manager/sales/warehouse, không tự đăng ký hoặc từ metadata/shop membership. RLS bật; bảng nghiệp vụ không cho direct DML. `public.sales_api` quản lý C1; `public.sales_inventory_api` quản lý thao tác C2 với SECURITY DEFINER, search_path an toàn và kiểm actor/role/op/field ở DB. Manager có toàn quyền; sales ghi customers; warehouse đọc nền và thao tác inventory/stock_movements qua RPC. Chỉ authenticated được EXECUTE. Anon/không staff/inactive bị chặn theo code; JWT/Auth/PostgREST thật vẫn chờ môi trường dev. Quyền C3–C5 chưa triển khai.
 
-Retain lịch sử đơn/thanh toán theo policy sẽ chốt; export/xóa dữ liệu có audit. Backup và thử restore là điều kiện vận hành, không chỉ bật tùy chọn backup.
+## Migration và môi trường
 
+`202610290001_sales_foundation.sql` tạo `sales.staff` và bốn bảng nền; `202611150001_sales_erd_alignment.sql` bổ sung `inventory`, `orders`, `order_items`, `stock_movements`, các khóa/ràng buộc cấu trúc, RLS và thu hồi quyền truy cập trực tiếp. `202611160001_sales_inventory_api.sql` thêm RPC C2 cho phân bổ/xóa cặp inventory, list tồn/ledger, IN/OUT/ADJUSTMENT nguyên tử, replay/xung đột `request_key` và guard ngừng kho khi còn tồn hoặc đơn DRAFT/CONFIRMED. SALE/CANCEL và kiểm chúng khớp chi tiết thuộc C4, chưa có. Constraint trigger giữ đơn có dòng khóa các order bị ảnh hưởng theo thứ tự trong từng trigger event, không phải một lần cho toàn transaction; RPC hiện tại nên sửa một order mỗi transaction, còn RPC chạm nhiều order phải khóa tất cả order ID theo thứ tự UUID trước mutation và retry deadlock. Cạnh tranh xóa dòng cuối đã được kiểm trên PostgreSQL 17.11 raw harness; cần kiểm lại qua RPC xóa DRAFT khi C3 được triển khai.
 
-## Sales C0/C1 — 29/10/2026
+Trong phiên này, toàn bộ migration chain đã chạy trên database kiểm thử riêng `sales_phase12_validation_20261116` của PostgreSQL 17.11 local; đã kiểm cấu trúc bảng/RLS, trigger giữ dòng, C1 unique race, C2 cạnh tranh tồn và idempotency dưới hai connection. Fault-injected rollback ledger được kiểm riêng trong integration PGlite. Raw PostgreSQL harness không có Supabase Auth/PostgREST và không ghi vào migration history của Supabase. Database `test_w3_smoke` có sẵn trong container được giữ nguyên. [ERD](ERD.md) lưu lần kiểm Dashboard production ngày 15/11/2026: chưa thấy schema `sales`, lịch sử migration do Supabase CLI trống. Đó là hồ sơ trước đó, không phải kết nối production trực tiếp hiện tại. Không đổi schema `commerce`, không chuyển dữ liệu marketplace.
 
-Thiết kế hiện hành tám bảng, đầy đủ PK/FK/constraint/index/vòng đời và kế hoạch C2–C4 tại [SALES_DESIGN](SALES_DESIGN.md). Migration bổ sung `202610290001_sales_foundation.sql` triển khai đúng bốn bảng nền và bảng kỹ thuật staff. Không đổi commerce, không migrate dữ liệu marketplace. Customers độc lập Auth. C1 mới có FK products → categories; tham chiếu tồn/đơn/lịch sử chưa tồn tại nên chưa kiểm KT21/22 phần đó. Giá được kiểm kiểu số/nguyên/range trong RPC trước NUMERIC(14,0), tránh làm tròn. Direct DML bị thu hồi. Migration chưa apply Supabase; rollback vận hành bằng tắt sales và forward-fix, không drop dữ liệu. Không áp dụng bootstrap test lên môi trường thật.
+Chỉ apply migration bổ sung sau review và rà history trên dev được phép; không sửa migration cũ, reset DB hoặc replay schema đã áp dụng thủ công. `supabase/tests/bootstrap.sql` dành riêng test nhúng, tuyệt đối không apply Supabase thật. Rollback vận hành bằng tắt điểm vào/thu hồi EXECUTE theo quy trình và forward-fix, không drop lịch sử. Trước khi đóng C1/C2 cần xác minh Auth/JWT/PostgREST thật trên Supabase dev.

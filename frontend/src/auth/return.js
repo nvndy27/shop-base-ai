@@ -9,7 +9,7 @@ export function hasAuthReturn(search, hash) {
 export function parseAuthReturn(search, hash) {
   const query = new URLSearchParams(search);
   const fragment = new URLSearchParams(hash.replace(/^#/, ''));
-  const invalid = () => { throw new AuthUiError('Liên kết xác nhận không hợp lệ hoặc đã hết hạn. Hãy mở Đăng nhập để yêu cầu liên kết mới.'); };
+  const invalid = () => { throw new AuthUiError('Liên kết xác nhận không hợp lệ hoặc đã hết hạn. Hãy thử đăng nhập bằng email và mật khẩu.'); };
   if (search.length + hash.length > 24000 || query.has('error') || query.has('error_code') || fragment.has('error') || fragment.has('error_code')) invalid();
   if (query.has('access_token') || query.has('refresh_token')) invalid();
   if (query.has('code')) {

@@ -1,3 +1,5 @@
+> **Phạm vi lịch sử — cập nhật 08/11/2026:** tài liệu này phục vụ mã/tích hợp trước khi đổi sang bán hàng nội bộ. Không dùng làm roadmap hiện hành hoặc bằng chứng đạt KT01–KT28. Xem [REQUIREMENTS](REQUIREMENTS.md), [ROADMAP](ROADMAP.md) và [TESTING](TESTING.md). Kết quả/cấu hình bên dưới chỉ đúng theo lần kiểm được ghi; không tự chạy lại script, migration hay thao tác cloud.
+
 # Catalog và Elasticsearch — tích hợp ngày 03/10/2026
 
 Frontend Vite gọi API Next.js trên máy qua proxy `/api`. Trang chủ và chi tiết dùng 20.000 metadata Amazon đã nhập vào Supabase. Dataset DummyJSON vẫn còn cho giỏ/đơn cũ, nhưng không dùng cho catalog/search nữa.
