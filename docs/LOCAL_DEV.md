@@ -1,5 +1,20 @@
 # Phát triển và nghiệm thu phần 1–4 trên Supabase local
 
+## Đăng ký và đăng nhập cho đồ án
+
+Trang `/auth` dùng email đúng định dạng và mật khẩu. Mật khẩu đăng ký cần ít nhất 8 ký tự. Trên Supabase local, `[auth.email]` trong `supabase/config.toml` có `enable_signup = true` và `enable_confirmations = false`. Supabase cấp phiên ngay sau khi tạo tài khoản và ứng dụng mở `/profile`. Tài khoản mới cần được cấp quyền staff riêng mới truy cập được API sales.
+
+- Cấu hình này áp dụng cho stack local. Nếu dùng riêng một project hosted dev, bật Email và Allow new users to sign up, rồi tắt Confirm Email trong cấu hình Auth. Supabase tự xác nhận email cho dev, nên dùng địa chỉ thử nghiệm. Giữ Confirm Email bật ở production. [Supabase Password-based Auth](https://supabase.com/docs/guides/auth/passwords)
+- Sau khi sửa `supabase/config.toml`, khởi động lại stack local để nạp cấu hình. Để yêu cầu xác nhận lại, đặt `enable_confirmations = true`, cấu hình dịch vụ gửi thư cho môi trường đó rồi khởi động lại. Các tài khoản đã được Supabase xác nhận trước đó giữ trạng thái hiện tại.
+
+Trỏ BFF và frontend vào Supabase local theo [README](../README.md), sau đó chạy BFF trên port 3000 và frontend trên port 5175. Chạy kiểm thử với Chrome và bản Playwright có sẵn trên máy:
+
+```bash
+PLAYWRIGHT_MODULE_PATH=/path/to/node_modules/playwright/package.json node tests/e2e/password-local.mjs
+```
+
+Kiểm thử tạo hai tài khoản tổng hợp trong stack local và dùng khóa public cùng JWT người dùng. Bài kiểm tra bao gồm email sai định dạng, phiên ngay sau đăng ký, tải lại trang, đăng xuất, mật khẩu sai, đăng nhập lại, lỗi mạng, quyền trên BFF và RLS giữa hai tài khoản. [Kết quả kiểm thử](TESTING.md#đăng-ký-và-đăng-nhập-trên-supabase-local--29112026).
+
 ## Phạm vi
 
 Theo yêu cầu 12/10/2026, dùng Supabase local để nghiệm thu tài khoản email/mật khẩu, marketplace/COD, Storage, Elastic và chat. Không thay project production hoặc dùng fake Auth trong các runner dưới đây. Các test PGlite/SDK fixture vẫn riêng, không thay bằng chứng dịch vụ thật.
@@ -55,17 +70,9 @@ Lệnh kiểm bằng chứng text dev còn mới, chuyển SQL đang chuẩn b�
 
 Realtime chỉ publish bảng ba cột conversation/revision/time để yêu cầu tải lại. Không broadcast body/sender/buyer; mọi nội dung lấy lại qua API/RLS hiện hành. Quyền Broadcast riêng được cache khi join, nên không dùng nó làm kiểm quyền đọc nội dung sau thu hồi; quyền mỗi PostgreSQL change nằm ở RLS của bảng notification.
 
-Kiểm trình duyệt dùng Playwright đã có theo convention `tests/e2e/chat-race.mjs`, không thêm dependency:
+Sau khi bật realtime, chạy `tests/e2e/chat-realtime-local.mjs` với `PLAYWRIGHT_MODULE_PATH` và `--env-file=.env.chat-dev.local` để kiểm hai browser login thật, hội thoại mới, gửi hai chiều không bấm tải lại và lịch sử sau reload.
 
-```bash
-PLAYWRIGHT_MODULE_PATH=<node_modules có playwright>/package.json node --env-file=.env.chat-dev.local tests/e2e/password-local.mjs
-```
-
-Password E2E tạo user mới qua giao diện thật; kiểm mật khẩu không khớp, signup, reload/persist, logout, route bảo vệ, sai mật khẩu, login và lỗi network có chủ đích. Không intercept để giả thành công. Browser race fixture cũ là nhóm riêng, không dùng làm bằng chứng Auth hoặc chat realtime thật.
-
-Sau khi bật realtime, chạy cùng `PLAYWRIGHT_MODULE_PATH` và env-file với `tests/e2e/chat-realtime-local.mjs` để kiểm hai browser login thật, hội thoại mới, gửi hai chiều không bấm tải lại và lịch sử sau reload.
-
-## Trạng thái bằng chứng
+## Trạng thái các runner marketplace/chat
 
 Đã đạt kiểm tra cục bộ cho migration COD mới, server eligibility và các script/contract liên quan. Nghiệm thu dịch vụ thật còn chờ Supabase local khởi động thành công; không đánh dấu phần 1–4 hoặc M1/M2/M3/M5 hoàn tất khi chưa chạy và ghi lại kết quả. Chat realtime chỉ bật sau nghiệm thu text/JWT; attachment/report/block là phạm vi sau.
 

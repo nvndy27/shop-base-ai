@@ -72,3 +72,9 @@ Lệnh: `pnpm typecheck`, `pnpm test`, `pnpm test:integration`, `pnpm build`. B�
 Bổ sung: manager CRUD/detail/pagination/active/delete cho từng nhóm; sales có thể ghi customers; anon deny mọi operation của bốn nhóm; direct INSERT/UPDATE/DELETE và tự cấp staff bị từ chối. Test sales cuối gồm 8 ca; 154 unit, backend build và typecheck đạt.
 
 Kết quả chạy cuối: `pnpm typecheck` đạt; `pnpm test` 154/154 đạt; `pnpm test:integration` 84/84 đạt (11 file, 8 ca sales); `pnpm build` đạt. `git diff --check` đạt; SHA-256 nguồn requirements giữ đúng baseline. Không phát hiện secret trong phần mã mới khi rà diff; các thay đổi có sẵn không bị ghi đè.
+
+## Đăng ký và đăng nhập trên Supabase local — 29/11/2026
+
+`tests/e2e/password-local.mjs` đạt trên Chrome với stack Podman riêng, Supabase CLI 3.1.0, GoTrue 2.197.0, PostgREST 16.5 và PostgreSQL 17.11, áp đủ 9 migration trên nhánh kiểm thử. Kỳ vọng và kết quả trùng khớp. Email sai định dạng bị từ chối ở cả hai biểu mẫu. Đăng ký hợp lệ cấp phiên ngay và phiên được giữ sau tải lại trang. Đăng xuất buộc đăng nhập lại để mở trang hồ sơ. Mật khẩu sai và lỗi mạng giữ người dùng ở `/auth`, còn mật khẩu đúng mở `/profile`.
+
+Với JWT của tài khoản vừa đăng ký, `GET /api/v1/me` trả `200` và đúng ID người dùng, `GET /api/v1/sales/categories` trả `403` vì thiếu quyền staff. Khi gọi `/api/v1/me` với tư cách khách, BFF trả `401`. Khi truy vấn hồ sơ của cả hai tài khoản qua PostgREST, mỗi JWT chỉ đọc được hồ sơ chính chủ. Phạm vi kiểm thử là xác thực và quyền truy cập, gồm các lệnh `pnpm check` (155 unit, 84 integration, typecheck, Next build), `pnpm --dir frontend build` và Playwright với Supabase thật. [Cấu hình và lệnh kiểm thử local](LOCAL_DEV.md#đăng-ký-và-đăng-nhập-cho-đồ-án).

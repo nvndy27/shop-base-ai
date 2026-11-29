@@ -308,3 +308,9 @@ Chọn module `apps/web/src/server/sales`, schema sales, API `/api/v1/sales/*` t
 C0 một phần: quyết định index khách/đơn PII còn chờ chủ dự án xử lý xung đột AGENTS trước C5. C1 chưa hoàn thành nghiệm thu: thiếu PostgreSQL nhiều connection và Supabase thật, KT06/21/22 phần phụ thuộc đơn/tồn để mốc sau. Docker socket bị từ chối kể cả ngoài sandbox; thiếu psql/initdb. Không coi Promise.all trên PGlite là cạnh tranh PostgreSQL. Xem [TESTING](TESTING.md) cho expected/actual và giới hạn.
 
 Kiểm tra đã chạy: typecheck đạt; 154 unit đạt; backend Next build đạt. Integration cuối gồm 84 ca (8 ca sales) và chuỗi migration chạy PGlite; xem kết quả cuối TESTING. Đã rà diff phần thay đổi, không đổi requirements nguồn hoặc lockfile, giữ thay đổi có sẵn. Không commit/push/deploy.
+
+## D046 — Rút gọn đăng ký và đăng nhập cho đồ án (29/11/2026)
+
+Trang `/auth` yêu cầu email đúng định dạng và một trường mật khẩu. Bỏ lựa chọn người dùng/người bán và ô nhập lại mật khẩu. Supabase Auth cấp phiên qua `signUp` hoặc `signInWithPassword`. Ứng dụng mở `/profile` khi có người dùng trong phiên. Cấu hình local dùng `enable_confirmations = false` để cấp phiên ngay sau đăng ký. Với môi trường bật xác nhận email, giao diện tiếp tục chờ khi `signUp` trả kết quả chưa có phiên.
+
+Quyền staff tiếp tục được cấp riêng qua quy trình quản trị. Kết quả trên Chrome, BFF và Supabase local đã xác nhận đăng ký và đăng nhập, từ chối JWT thiếu quyền staff và chỉ đọc được hồ sơ chính chủ qua RLS. [Cấu hình và lệnh kiểm thử local](LOCAL_DEV.md#đăng-ký-và-đăng-nhập-cho-đồ-án).

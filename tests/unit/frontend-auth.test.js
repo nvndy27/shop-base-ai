@@ -23,6 +23,13 @@ function sdk() {
 }
 
 describe('frontend real auth service', () => {
+  it('accepts dotted addresses with subdomains and rejects malformed email parts', () => {
+    expect(normalizeEmail(' Student.Name+Demo@Mail.Example.edu ')).toBe('student.name+demo@mail.example.edu');
+    for (const email of ['student@localhost', '.student@example.edu', 'student..name@example.edu', 'student@example..edu', 'student@-example.edu', 'student@@example.edu']) {
+      expect(() => normalizeEmail(email)).toThrow('email hợp lệ');
+    }
+  });
+
   it('login never allows automatic account creation for email or phone', async () => {
     const client = sdk();
     const service = createAuthService(client);

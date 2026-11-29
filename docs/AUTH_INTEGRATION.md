@@ -1,5 +1,9 @@
 # Auth frontend — bàn giao 01/10/2026
 
+## Luồng hiện tại cho đồ án (29/11/2026)
+
+Trang `/auth` dùng hai trường email và mật khẩu. Supabase Auth cấp phiên ngay khi đăng ký trên stack local. Ứng dụng mở `/profile` khi nhận phiên. Khi Supabase yêu cầu xác nhận email, giao diện hiển thị hướng dẫn nếu kết quả đăng ký chưa có phiên. Quyền staff do quy trình quản trị cấp riêng. Các phần bên dưới ghi lại các phiên bản trước của luồng xác thực. [Cấu hình và lệnh kiểm thử local](LOCAL_DEV.md#đăng-ký-và-đăng-nhập-cho-đồ-án).
+
 ## Cập nhật theo yêu cầu ngày 02/10/2026
 
 - Đăng ký có Người dùng (mua sắm) / Người bán (mua sắm và đăng ký shop). Lựa chọn chỉ là onboarding preference trong sessionStorage, không metadata cấp quyền; người bán xác minh Auth xong đến `/profile#shop`, cả OTP và OAuth. Người dùng có thể đăng ký shop sau tại Tài khoản.

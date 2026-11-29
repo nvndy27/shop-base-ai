@@ -2,17 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/context';
 import { authMessage, authRetryDelay } from '../auth/service';
-import { accountDestination, saveSignupIntent } from '../auth/onboarding';
 import './LoginRegister.css';
 
 export default function LoginRegister() {
   const navigate = useNavigate();
   const { user, authService, refreshSession, error: sessionError, loading: checkingSession } = useAuth();
   const [mode, setMode] = useState('login');
-  const [accountType, setAccountType] = useState('buyer');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmation, setConfirmation] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -20,7 +17,7 @@ export default function LoginRegister() {
   const requestPending = useRef(false);
 
   useEffect(() => {
-    if (user) navigate(accountDestination(), { replace: true });
+    if (user) navigate('/profile', { replace: true });
   }, [user, navigate]);
 
   const coolingDown = retryCountdown > 0;
@@ -31,12 +28,12 @@ export default function LoginRegister() {
   }, [coolingDown]);
 
   const busy = loading || checkingSession || Boolean(user);
+  const signingUp = mode === 'signup';
   const visibleError = error || sessionError;
 
   const changeMode = next => {
     setMode(next);
     setPassword('');
-    setConfirmation('');
     setError(null);
     setNotice(null);
   };
@@ -44,31 +41,21 @@ export default function LoginRegister() {
   const handleSubmit = async event => {
     event.preventDefault();
     if (busy || requestPending.current || coolingDown) return;
-    if (mode === 'signup' && password !== confirmation) {
-      setError('Mật khẩu nhập lại chưa khớp.');
-      return;
-    }
     requestPending.current = true;
     setLoading(true);
     setError(null);
     setNotice(null);
     try {
-      saveSignupIntent(mode, accountType);
-      if (mode === 'signup') {
+      if (signingUp) {
         const result = await authService.signupWithPassword(email, password, window.location.origin);
         if (result.confirmationRequired) {
-          setPassword('');
-          setConfirmation('');
-          setNotice('Nếu email đủ điều kiện đăng ký, hãy mở liên kết xác nhận trong hộp thư rồi đăng nhập bằng mật khẩu. Môi trường hiện chưa cấp phiên đăng nhập.');
           setMode('login');
-          return;
+          setNotice('Nếu nhận được email xác nhận, hãy mở liên kết trong email rồi đăng nhập.');
         }
       } else {
         await authService.loginWithPassword(email, password);
       }
       setPassword('');
-      setConfirmation('');
-      navigate(accountDestination(), { replace: true });
     } catch (failure) {
       setRetryCountdown(authRetryDelay(failure));
       setError(authMessage(failure));
@@ -84,8 +71,7 @@ export default function LoginRegister() {
     setLoading(true);
     setError(null);
     try {
-      const session = await refreshSession();
-      if (session) navigate(accountDestination(), { replace: true });
+      await refreshSession();
     } catch {
       setError('Chưa kiểm tra được phiên đăng nhập. Vui lòng chờ rồi kiểm tra lại.');
     } finally {
@@ -106,32 +92,23 @@ export default function LoginRegister() {
           <button type="button" aria-pressed={mode === 'login'} disabled={busy} onClick={() => changeMode('login')}>
             <strong>Đăng nhập</strong><span>Đã có tài khoản</span>
           </button>
-          <button type="button" aria-pressed={mode === 'signup'} disabled={busy} onClick={() => changeMode('signup')}>
+          <button type="button" aria-pressed={signingUp} disabled={busy} onClick={() => changeMode('signup')}>
             <strong>Đăng ký</strong><span>Tự tạo tài khoản</span>
           </button>
         </div>
-        <h1>{mode === 'signup' ? 'Tạo tài khoản' : 'Chào mừng trở lại'}</h1>
-        <p>{mode === 'signup' ? 'Dùng email làm tài khoản và tự chọn mật khẩu.' : 'Đăng nhập bằng email và mật khẩu của bạn.'}</p>
-        {mode === 'signup' && <fieldset className="signup-options">
-          <legend>Bạn muốn sử dụng tài khoản để</legend>
-          <label><input type="radio" name="account-type" value="buyer" checked={accountType === 'buyer'} disabled={busy} onChange={() => setAccountType('buyer')} /><span><strong>Người dùng</strong><span>Mua sắm và theo dõi đơn hàng</span></span></label>
-          <label><input type="radio" name="account-type" value="seller" checked={accountType === 'seller'} disabled={busy} onChange={() => setAccountType('seller')} /><span><strong>Người bán</strong><span>Mua sắm và đăng ký shop</span></span></label>
-        </fieldset>}
+        <h1>{signingUp ? 'Tạo tài khoản' : 'Chào mừng trở lại'}</h1>
         <form onSubmit={handleSubmit}>
           <div className="form-group">
-            <label htmlFor="auth-email">Email (tài khoản)</label>
+            <label htmlFor="auth-email">Email</label>
             <input id="auth-email" type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} disabled={busy} maxLength={254} required />
           </div>
           <div className="form-group">
             <label htmlFor="auth-password">Mật khẩu</label>
-            <input id="auth-password" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} value={password} onChange={event => setPassword(event.target.value)} disabled={busy} minLength={mode === 'signup' ? 8 : 1} maxLength={1024} required />
+            <input id="auth-password" type="password" autoComplete={signingUp ? 'new-password' : 'current-password'} aria-describedby={signingUp ? 'auth-password-hint' : undefined} value={password} onChange={event => setPassword(event.target.value)} disabled={busy} minLength={signingUp ? 8 : 1} maxLength={1024} required />
+            {signingUp && <small id="auth-password-hint">Mật khẩu cần ít nhất 8 ký tự.</small>}
           </div>
-          {mode === 'signup' && <div className="form-group">
-            <label htmlFor="auth-password-confirmation">Nhập lại mật khẩu</label>
-            <input id="auth-password-confirmation" type="password" autoComplete="new-password" value={confirmation} onChange={event => setConfirmation(event.target.value)} disabled={busy} minLength={8} maxLength={1024} required />
-          </div>}
           <button type="submit" className="button-primary" disabled={busy || coolingDown}>
-            {loading ? 'Đang xử lý...' : coolingDown ? `Thử lại sau ${retryCountdown}s` : mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập'}
+            {loading ? 'Đang xử lý...' : coolingDown ? `Thử lại sau ${retryCountdown}s` : signingUp ? 'Tạo tài khoản' : 'Đăng nhập'}
           </button>
         </form>
         {notice && <p role="status">{notice}</p>}
