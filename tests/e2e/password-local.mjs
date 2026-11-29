@@ -3,38 +3,31 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
-import { chatDevConfig } from '../../scripts/chat-dev-config.mjs';
 
-const config = chatDevConfig(process.env);
-assert.equal(config.url, 'http://127.0.0.1:54321', 'This signup E2E runs on local only');
+const appOrigin = 'http://localhost:5175';
+const supabaseOrigin = 'http://127.0.0.1:54321';
 const require = createRequire(process.env.PLAYWRIGHT_MODULE_PATH ?? import.meta.url);
 const { chromium } = require('playwright');
 const browser = await chromium.launch({ channel: 'chrome', args: ['--no-sandbox'] });
 const page = await browser.newPage();
 const errors = [];
 page.on('pageerror', () => errors.push('Unexpected browser runtime error'));
+await page.route(/\/auth\/v1\//, route => new URL(route.request().url()).origin === supabaseOrigin
+  ? route.continue() : route.abort());
 
 class PasswordPage {
   constructor(page) { this.page = page; }
   async open() {
-    await this.page.goto('http://localhost:5175/auth');
+    await this.page.goto(`${appOrigin}/auth`);
     await this.page.getByRole('heading', { name: 'Chào mừng trở lại' }).waitFor();
   }
-  async signup(email, password, confirmation = password) {
-    await this.page.getByRole('button', { name: 'Đăng ký Tự tạo tài khoản' }).click();
-    await this.page.getByLabel('Email (tài khoản)').fill(email);
+  async submit(email, password, action) {
+    await this.page.getByLabel('Email', { exact: true }).fill(email);
     await this.page.getByLabel('Mật khẩu', { exact: true }).fill(password);
-    await this.page.getByLabel('Nhập lại mật khẩu').fill(confirmation);
-    await this.page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
-  }
-  async login(email, password) {
-    await this.page.getByRole('button', { name: 'Đăng nhập Đã có tài khoản' }).click();
-    await this.page.getByLabel('Email (tài khoản)').fill(email);
-    await this.page.getByLabel('Mật khẩu', { exact: true }).fill(password);
-    await this.page.getByRole('button', { name: 'Đăng nhập', exact: true }).click();
+    await this.page.getByRole('button', { name: action, exact: true }).click();
   }
   async logout() {
-    await this.page.goto('http://localhost:5175/settings');
+    await this.page.goto(`${appOrigin}/settings`);
     await this.page.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
     await this.page.waitForURL('**/auth');
     await this.page.getByRole('heading', { name: 'Chào mừng trở lại' }).waitFor();
@@ -46,38 +39,72 @@ try {
   const auth = new PasswordPage(page);
   const email = `browser-${randomUUID()}@example.test`, password = randomUUID();
   await auth.open();
-  assert.equal(await page.getByRole('button', { name: /Google|Gửi mã/ }).count(), 0);
-  stage = 'password mismatch';
-  await auth.signup(email, password, 'mismatched-password');
-  await page.getByRole('alert').filter({ hasText: 'Mật khẩu nhập lại chưa khớp.' }).waitFor();
+  stage = 'invalid signup email';
+  await page.getByRole('button', { name: 'Đăng ký Tự tạo tài khoản' }).click();
+  await auth.submit('student@localhost', password, 'Tạo tài khoản');
+  const invalidEmail = page.getByRole('alert').filter({ hasText: 'Vui lòng nhập địa chỉ email hợp lệ.' });
+  await invalidEmail.waitFor();
   stage = 'real signup';
-  await page.getByLabel('Nhập lại mật khẩu').fill(password);
-  await page.getByRole('button', { name: 'Tạo tài khoản', exact: true }).click();
+  const [signup] = await Promise.all([
+    page.waitForResponse(response => new URL(response.url()).pathname === '/auth/v1/signup'),
+    auth.submit(email, password, 'Tạo tài khoản'),
+  ]);
+  assert.ok(signup.ok());
+  const { access_token: token, user } = await signup.json();
+  assert.ok(token && user?.id);
   await page.waitForURL('**/profile', { timeout: 20000 });
   await page.getByText(email, { exact: true }).waitFor();
+  stage = 'server authorization';
+  const authorization = `Bearer ${token}`;
+  const me = await fetch(`${appOrigin}/api/v1/me`, { headers: { authorization } });
+  assert.equal(me.status, 200);
+  assert.equal((await me.json()).user_id, user.id);
+  const sales = await fetch(`${appOrigin}/api/v1/sales/categories`, { headers: { authorization } });
+  assert.equal(sales.status, 403);
+  const guest = await fetch(`${appOrigin}/api/v1/me`);
+  assert.equal(guest.status, 401);
+  stage = 'profile row isolation';
+  const apikey = signup.request().headers().apikey;
+  const secondSignup = await fetch(`${supabaseOrigin}/auth/v1/signup`, {
+    method: 'POST', headers: { apikey, 'content-type': 'application/json' },
+    body: JSON.stringify({ email: `browser-${randomUUID()}@example.test`, password: randomUUID() }),
+  });
+  assert.ok(secondSignup.ok);
+  const second = await secondSignup.json();
+  assert.ok(second.access_token && second.user?.id);
+  assert.notEqual(user.id, second.user.id);
+  const profilesUrl = `${supabaseOrigin}/rest/v1/profiles?select=user_id&user_id=in.(${user.id},${second.user.id})`;
+  for (const actor of [{ access_token: token, user }, second]) {
+    const profiles = await fetch(profilesUrl, { headers: { apikey, authorization: `Bearer ${actor.access_token}` } });
+    assert.equal(profiles.status, 200);
+    assert.deepEqual(await profiles.json(), [{ user_id: actor.user.id }]);
+  }
   stage = 'persistent session';
   await page.reload();
   await page.getByText(email, { exact: true }).waitFor();
   stage = 'logout/denial';
   await auth.logout();
-  await page.goto('http://localhost:5175/profile');
+  await page.goto(`${appOrigin}/profile`);
   await page.waitForURL('**/auth');
+  stage = 'invalid login email';
+  await auth.submit('student@localhost', password, 'Đăng nhập');
+  await invalidEmail.waitFor();
   stage = 'invalid credentials';
-  await auth.login(email, 'wrong-password');
+  await auth.submit(email, 'wrong-password', 'Đăng nhập');
   await page.getByRole('alert').filter({ hasText: 'Email hoặc mật khẩu không đúng.' }).waitFor();
   stage = 'real password login';
-  await auth.login(email, password);
+  await auth.submit(email.toUpperCase(), password, 'Đăng nhập');
   await page.waitForURL('**/profile', { timeout: 20000 });
   await page.getByText(email, { exact: true }).waitFor();
   stage = 'service failure';
   await auth.logout();
-  // Explicit fault injection into a real signup-free login flow; not a fake success.
+  // Verify the error state when the password grant cannot reach Supabase.
   await page.route('**/auth/v1/token?**', route => route.abort('failed'));
-  await auth.login(email, password);
+  await auth.submit(email, password, 'Đăng nhập');
   await page.getByRole('alert').waitFor({ timeout: 20000 });
   assert.ok(page.url().endsWith('/auth'));
   assert.deepEqual(errors, []);
-  console.log('PASS browser password: default login, mismatch, real signup, reload, logout, protected route, wrong password, real login, service failure.');
+  console.log('PASS browser password: email validation, immediate signup session, server authorization, profile RLS, reload, logout, protected route, wrong password, real login, service failure.');
 } catch {
   console.error(`FAIL browser password at ${stage}; no credential or page payload logged.`);
   process.exitCode = 1;
