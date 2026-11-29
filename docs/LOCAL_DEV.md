@@ -13,7 +13,7 @@ Trỏ BFF và frontend vào Supabase local theo [README](../README.md), sau đó
 PLAYWRIGHT_MODULE_PATH=/path/to/node_modules/playwright/package.json node tests/e2e/password-local.mjs
 ```
 
-Kiểm thử tạo hai tài khoản tổng hợp trong stack local và dùng khóa public cùng JWT người dùng. Bài kiểm tra bao gồm email sai định dạng, phiên ngay sau đăng ký, tải lại trang, đăng xuất, mật khẩu sai, đăng nhập lại, lỗi mạng, quyền trên BFF và RLS giữa hai tài khoản.
+Kiểm thử tạo hai tài khoản tổng hợp trong stack local và dùng khóa public cùng JWT người dùng. Bài kiểm tra bao gồm email sai định dạng, phiên ngay sau đăng ký, tải lại trang, đăng xuất, mật khẩu sai, đăng nhập lại, lỗi mạng, quyền trên BFF và RLS giữa hai tài khoản. [Kết quả kiểm thử](TESTING.md#đăng-ký-và-đăng-nhập-trên-supabase-local--29112026).
 
 ## Phạm vi
 
@@ -72,7 +72,7 @@ Realtime chỉ publish bảng ba cột conversation/revision/time để yêu c�
 
 Sau khi bật realtime, chạy `tests/e2e/chat-realtime-local.mjs` với `PLAYWRIGHT_MODULE_PATH` và `--env-file=.env.chat-dev.local` để kiểm hai browser login thật, hội thoại mới, gửi hai chiều không bấm tải lại và lịch sử sau reload.
 
-## Trạng thái bằng chứng
+## Trạng thái các runner marketplace/chat
 
 Đã đạt kiểm tra cục bộ cho migration COD mới, server eligibility và các script/contract liên quan. Nghiệm thu dịch vụ thật còn chờ Supabase local khởi động thành công; không đánh dấu phần 1–4 hoặc M1/M2/M3/M5 hoàn tất khi chưa chạy và ghi lại kết quả. Chat realtime chỉ bật sau nghiệm thu text/JWT; attachment/report/block là phạm vi sau.
 

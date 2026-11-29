@@ -4,6 +4,10 @@ Cập nhật 29/10/2026 theo yêu cầu chủ dự án. Chuẩn nghiệm thu: [R
 
 Roadmap sàn cũ và bằng chứng lịch sử được giữ tại [bản lưu](reference/ROADMAP-marketplace-20261012.md). Không quy đổi trạng thái M0–M7 thành hoàn thành các mốc mới.
 
+## Cập nhật xác thực dev — 29/11/2026
+
+Đã kiểm đăng ký và đăng nhập bằng email/mật khẩu trên Chrome, BFF và Supabase local. Đăng ký cấp phiên ngay ở local. Tài khoản mới cần được cấp quyền staff riêng để vào API sales. Kiểm thử xác thực bổ sung bằng chứng quyền cho C1. Các ca nghiệp vụ và kiểm thử giao diện sales tiếp tục theo điều kiện của từng mốc. [Kết quả kiểm thử](TESTING.md#đăng-ký-và-đăng-nhập-trên-supabase-local--29112026).
+
 ## Trạng thái xuất phát
 
 - Giữ pnpm, Next.js BFF, Vite/React, TypeScript/Zod, Supabase PostgreSQL/Auth và Elasticsearch; không đổi stack, lockfile hoặc tái tạo ứng dụng.
