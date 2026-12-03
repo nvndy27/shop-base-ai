@@ -49,6 +49,12 @@ export default defineConfig(({ mode }) => {
       port: 5175,
       strictPort: true,
       proxy: {
+        '^/api/v1/seller/shops/[^/]+/caption$': {
+          target: 'http://127.0.0.1:3000',
+          timeout: 100000,
+          proxyTimeout: 100000,
+          headers: { Origin: proxyOrigin(env.APP_ORIGIN) },
+        },
         '/api': {
           target: 'http://127.0.0.1:3000',
           timeout: 10000,

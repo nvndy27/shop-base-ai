@@ -363,3 +363,7 @@ Trang `/auth` yêu cầu email đúng định dạng và một trường mật k
 Quyền staff tiếp tục được cấp riêng qua quy trình quản trị. Phạm vi sửa đổi gồm form, kiểm tra định dạng email và tài liệu cấu hình phát triển. [Cấu hình và kiểm thử local](LOCAL_DEV.md#đăng-ký-và-đăng-nhập-cho-đồ-án).
 
 Chrome với Supabase local và BFF đã kiểm phiên ngay sau đăng ký, đăng ký trùng, đăng nhập lại, quay về `/internal/sales`, API trả 403 cho tài khoản thường và RLS hồ sơ giữa hai tài khoản. Một lần kiểm riêng với xác nhận email bật và Mailpit local đã kiểm đăng nhập bị từ chối trước xác nhận và mở hồ sơ sau khi đổi mã PKCE.
+
+## D047 — Gợi ý mô tả từ ảnh trong form seller (04/12/2026)
+
+Theo yêu cầu chủ dự án, bổ sung đúng một tiện ích ở `/seller`, độc lập các mốc C0–C6: Qwen3-VL qua Ollama loopback trả gợi ý tiếng Việt, seller kiểm tra rồi mới đưa vào form. Không đổi bảng hoặc quyền, không tự lưu/đăng. Xem [cấu hình và ranh giới](SELLER_IMAGE_CAPTION.md).
