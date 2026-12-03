@@ -11,7 +11,9 @@ import { elasticsearch } from "../../../../server/catalog/elasticsearch";
 import { createCommerceHandler, isCommercePath } from '../../../../server/commerce/http';
 import { commerceRpc } from '../../../../server/commerce/supabase';
 import { marketplaceSearch } from '../../../../server/commerce/elasticsearch';
-import { uploadImage } from '../../../../server/commerce/images';
+import { createCaptionHandler, createCaptionModel } from '../../../../server/commerce/caption';
+import { identityService } from '../../../../server/identity/service';
+import { prepareCaptionImage, uploadImage } from '../../../../server/commerce/images';
 import { createChatHandler, isChatPath } from '../../../../server/chat/http';
 import { chatRpc } from '../../../../server/chat/supabase';
 import { AppError } from '@shop/domain';
@@ -24,8 +26,16 @@ const catalog = createCatalogHandler({ repository: catalogRepository, search: el
 const commerce = createCommerceHandler({authenticate,rpc:commerceRpc,search:marketplaceSearch,appOrigin:()=>readConfig().APP_ORIGIN});
 const chat = createChatHandler({authenticate,rpc:chatRpc,appOrigin:()=>readConfig().APP_ORIGIN});
 const sales = createSalesHandler({authenticate,rpc:salesRpc,appOrigin:()=>readConfig().APP_ORIGIN});
+const caption = createCaptionHandler({
+  appOrigin: () => readConfig().APP_ORIGIN,
+  authorize: async (request, shop) => identityService(await authenticate(request)).requireShopPermission(shop, 'catalog:write'),
+  decode: prepareCaptionImage,
+  model: createCaptionModel(),
+});
 const handle = async (request: Request) => {
   const path=new URL(request.url).pathname;
+  const captionRoute=path.match(/^\/api\/v1\/seller\/shops\/([^/]+)\/caption$/);
+  if(captionRoute) return caption(request,captionRoute[1]!);
   const image=path.match(/^\/api\/v1\/seller\/shops\/([^/]+)\/images$/);
   if(image&&request.method==='POST'){
     const requestId=randomUUID();const headers={'Cache-Control':'no-store','X-Request-Id':requestId,'X-Content-Type-Options':'nosniff'};

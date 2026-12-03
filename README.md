@@ -12,6 +12,8 @@ Chuẩn nghiệp vụ hiện hành: [REQUIREMENTS](docs/REQUIREMENTS.md), chuy�
 - `pnpm check`, frontend build và Supabase local Auth/JWT/PostgREST đạt; runner thật kiểm manager/sales/warehouse, anon/nonstaff/inactive, RLS/DML, C1/C2 và PostgreSQL rollback (**38/38**). Không có hosted Supabase endpoint cấu hình; không chạm production.
 - C3–C6 chưa triển khai: đơn nháp/trạng thái, Elasticsearch sales và nghiệm thu đủ KT01–KT28 còn lại. Stack Supabase local đã áp 11 migration; xem [TESTING](docs/TESTING.md) để biết fixture bất biến còn lại và phần UI chưa kiểm bằng trình duyệt.
 
+**Tiện ích riêng cho người bán:** [Gợi ý tên và mô tả từ ảnh](docs/SELLER_IMAGE_CAPTION.md) trong màn Quản lý shop, không đổi phạm vi C0–C6.
+
 ## Điểm vào tài liệu
 
 | Tài liệu | Mục đích |
