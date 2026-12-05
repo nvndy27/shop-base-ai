@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { client } from '../auth/client';
 import { createApi } from '../auth/api';
 import { getListViewState, hasMoreRows, loadNextSalesPage, requestSalesData, SALES_OPTION_PAGE_SIZE } from './internalSalesState.ts';
+import SalesOrders from './SalesOrders.jsx';
+import SalesSearch from './SalesSearch.jsx';
 import './InternalSales.css';
 
 const api = createApi(client);
@@ -71,6 +73,7 @@ export default function InternalSales() {
   const [form, setForm] = useState(emptyForm('categories'));
 
   useEffect(() => {
+    if (resource === 'inventory' || resource === 'orders') return undefined;
     let current = true;
     setLoading(true);
     setLoadFailed(false);
@@ -119,7 +122,7 @@ export default function InternalSales() {
     setResource(next);
     setPage(1);
     setEditing(null);
-    setForm(emptyForm(next));
+    setForm(emptyForm(next) ?? {});
     setError('');
     setNotice('');
   }
@@ -189,13 +192,15 @@ export default function InternalSales() {
     <header className="internal-sales__header">
       <p className="internal-sales__eyebrow">QUẢN LÝ NỘI BỘ</p>
       <h1>Bán hàng</h1>
-      <p>Danh mục, sản phẩm, khách hàng, kho và tồn theo dữ liệu sales trên server.</p>
+      <p>Danh mục, sản phẩm, khách hàng, kho, tồn và đơn hàng theo dữ liệu sales trên server.</p>
     </header>
     <nav className="internal-sales__tabs" aria-label="Nhóm dữ liệu bán hàng">
       {resources.map(([key, label]) => <button key={key} type="button" aria-pressed={resource === key}
         className={resource === key ? 'is-selected' : ''} onClick={() => chooseResource(key)}>{label}</button>)}
       <button type="button" aria-pressed={resource === 'inventory'} className={resource === 'inventory' ? 'is-selected' : ''}
         onClick={() => chooseResource('inventory')}>Tồn kho</button>
+      <button type="button" aria-pressed={resource === 'orders'} className={resource === 'orders' ? 'is-selected' : ''}
+        onClick={() => chooseResource('orders')}>Đơn hàng</button>
     </nav>
 
     <div className="internal-sales__messages" aria-live="polite">
@@ -203,7 +208,12 @@ export default function InternalSales() {
       {notice && <p className="internal-sales__notice" role="status">{notice}</p>}
     </div>
 
-    {resource === 'inventory' ? <InventoryPanel onError={setError} onNotice={setNotice} /> : <div className="internal-sales__grid">
+    {(resource === 'products' || resource === 'customers') && <section className="internal-sales__panel">
+      <SalesSearch key={resource} group={resource} label={`Tìm ${title.toLowerCase()}`} action="Sửa" onPick={edit} />
+    </section>}
+
+    {resource === 'orders' ? <SalesOrders onError={setError} onNotice={setNotice} /> :
+    resource === 'inventory' ? <InventoryPanel onError={setError} onNotice={setNotice} /> : <div className="internal-sales__grid">
       <form className="internal-sales__panel internal-sales__form" onSubmit={save}>
         <h2>{editing ? `Sửa ${title.toLowerCase()}` : `Thêm ${title.toLowerCase()}`}</h2>
         {fieldsFor(resource).map(([key, label, type]) => <label className="internal-sales__field" key={key}>

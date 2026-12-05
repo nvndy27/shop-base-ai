@@ -23,7 +23,7 @@ it('applies the complete migration chain to an empty database and verifies deplo
     const directory = new URL('../../supabase/migrations/', import.meta.url);
     const migrations = (await readdir(directory)).filter((name) => name.endsWith('.sql')).sort();
     for (const name of migrations) await db.exec(await readFile(new URL(name, directory), 'utf8'));
-    for (const name of ['verify_m1_deployment.sql', 'verify_marketplace_deployment.sql', 'verify_chat_deployment.sql']) {
+    for (const name of ['verify_m1_deployment.sql', 'verify_marketplace_deployment.sql', 'verify_chat_deployment.sql', 'verify_sales_deployment.sql']) {
       const result = await db.exec(await readFile(new URL(`../../supabase/tests/${name}`, import.meta.url), 'utf8'));
       expect(result.at(-1)?.rows.length).toBeGreaterThan(0);
     }

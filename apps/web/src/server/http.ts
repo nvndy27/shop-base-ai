@@ -12,7 +12,7 @@ type Dependencies = {
   appOrigin: () => string;
 };
 
-export async function parseBody<T>(request: Request, schema: z.ZodType<T>): Promise<T> {
+export async function parseBody<T>(request: Request, schema: z.ZodType<T>, limit = maxBodyBytes): Promise<T> {
   if (!request.headers.get("content-type")?.match(/^application\/json(?:\s*;|$)/i)) {
     throw new AppError(422, "VALIDATION_ERROR", "Yêu cầu phải dùng JSON.");
   }
@@ -26,7 +26,7 @@ export async function parseBody<T>(request: Request, schema: z.ZodType<T>): Prom
       const { done, value } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > maxBodyBytes) {
+      if (size > limit) {
         await reader.cancel();
         throw new AppError(422, "VALIDATION_ERROR", "Nội dung yêu cầu quá lớn.");
       }
