@@ -1,5 +1,8 @@
 # Thiết kế C0 và backend C1 — 29/10/2026
 
+**Cập nhật CSDL 30/11/2026:** RPC đơn hàng C3/C4 và trigger/receipt đã áp dụng lên hosted Shopbase; xác minh 12/12 bảng RLS, quyền RPC và dữ liệu cũ không đổi. HTTP/UI đơn và JWT staff cho RPC mới chưa nghiệm thu. Xem [CSDL đơn hàng](SALES_ORDER_DATABASE.md) và [biên bản hosted](SALES_ORDERS_HOSTED_DEPLOYMENT.md); các trạng thái theo ngày cũ bên dưới là lịch sử.
+
+
 Trạng thái cập nhật 16/11/2026: C0 có thiết kế kỹ thuật; C1 có API/UI; C2 có migration/RPC/API/UI. PostgreSQL 17.11 cô lập đã kiểm migration, unique race, cạnh tranh tồn, idempotency và grants; PGlite fault injection kiểm rollback. C1/C2 vẫn chờ nghiệm thu Auth/JWT/PostgREST thật trên Supabase dev. Xem [TESTING](TESTING.md). REQUIREMENTS là nguồn nghiệp vụ, không thay đổi. Những trần số và quyền dưới đây là lựa chọn triển khai. C3–C5 chưa triển khai.
 
 ## Đối chiếu và tái sử dụng
@@ -42,7 +45,7 @@ Lựa chọn triển khai C0: lượng mua <=1.000.000/dòng; tồn <=2147483647
 
 ## Quyền và triển khai
 
-Supabase Auth xác minh token bằng getUser; JWT người dùng truyền đến RPC theo nhóm. Bảng sales.staff là nguồn quyền do DBA quản trị ngoài API, FK auth.users RESTRICT, role manager/sales/warehouse và is_active. Không có staff ban đầu, không tự cấp quyền bằng metadata, không kế thừa chủ shop. Manager đọc/ghi bốn nhóm C1 và tồn/ledger C2. Sales đọc các nhóm và ghi customers. Warehouse đọc dữ liệu nền, được đọc và thao tác tồn/ledger qua RPC C2; không có direct DML. Quyền RPC còn phải nghiệm thu bằng JWT/PostgREST thật; chưa có endpoint quản trị staff.
+Supabase Auth xác minh token bằng getUser; JWT người dùng truyền đến RPC theo nhóm. Bảng sales.staff là nguồn quyền do DBA quản trị ngoài API, FK auth.users RESTRICT, role manager/sales/warehouse và is_active. Không có staff ban đầu, không tự cấp quyền bằng metadata, không kế thừa chủ shop. Manager đọc/ghi bốn nhóm C1 và tồn/ledger C2. Sales đọc các nhóm và ghi customers; DB C3/C4 cho ghi orders qua RPC riêng. Warehouse đọc dữ liệu nền, được đọc và thao tác tồn/ledger qua RPC C2; không có direct DML. Quyền RPC còn phải nghiệm thu bằng JWT/PostgREST thật; chưa có endpoint quản trị staff.
 
 RLS bật mọi bảng, staff không policy/grant người dùng; bảng nền SELECT có policy staff; không grant DML. RPC SECURITY DEFINER set search_path rỗng, allowlist bảng/cột/op và kiểm quyền trong DB trước SQL động, grant EXECUTE duy nhất authenticated. Trigger validate không grant EXECUTE. Anon không usage sales hoặc EXECUTE sales_api; authenticated không có staff/đã thu hồi không đọc dữ liệu. Các grants mặc định public được revoke rõ ràng. Server kiểm Auth, schema, Origin; DB kiểm quyền độc lập, không tin role/status từ body.
 
