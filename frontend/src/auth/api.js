@@ -24,6 +24,11 @@ const messages = {
   INVENTORY_NOT_EMPTY: 'Chỉ được bỏ phân bổ khi tồn bằng 0.',
   INVENTORY_HAS_HISTORY: 'Không thể bỏ phân bổ khi đã có lịch sử kho.',
   VERSION_CONFLICT: 'Dữ liệu đã thay đổi. Vui lòng tải lại.',
+  CUSTOMER_INACTIVE: 'Khách hàng đang ngừng hoạt động.',
+  CATEGORY_INACTIVE: 'Danh mục đang ngừng hoạt động.',
+  ORDER_LOCKED: 'Đơn không còn ở trạng thái nháp nên không sửa được.',
+  RETRY: 'Dữ liệu đang được cập nhật. Vui lòng thử lại.',
+  SEARCH_UNAVAILABLE: 'Tìm kiếm tạm thời không khả dụng. Dữ liệu vẫn xem được ở danh sách.',
   INVALID_TRANSITION: 'Không thể chuyển sang trạng thái này.',
 };
 

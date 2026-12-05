@@ -363,3 +363,52 @@ Trang `/auth` yêu cầu email đúng định dạng và một trường mật k
 Quyền staff tiếp tục được cấp riêng qua quy trình quản trị. Phạm vi sửa đổi gồm form, kiểm tra định dạng email và tài liệu cấu hình phát triển. [Cấu hình và kiểm thử local](LOCAL_DEV.md#đăng-ký-và-đăng-nhập-cho-đồ-án).
 
 Chrome với Supabase local và BFF đã kiểm phiên ngay sau đăng ký, đăng ký trùng, đăng nhập lại, quay về `/internal/sales`, API trả 403 cho tài khoản thường và RLS hồ sơ giữa hai tài khoản. Một lần kiểm riêng với xác nhận email bật và Mailpit local đã kiểm đăng nhập bị từ chối trước xác nhận và mở hồ sơ sau khi đổi mã PKCE.
+
+
+## D047 — Hoàn thiện DB vòng đời đơn C3/C4, chưa triển khai hosted (30/11/2026)
+
+Theo yêu cầu hoàn thiện CSDL: thêm migration `20261129174232_sales_order_transactions.sql`
+và RPC `public.sales_order_api(jsonb)` cho list/get/create/update/refresh_prices/delete/
+confirm/complete/cancel. Tám bảng nghiệp vụ giữ nguyên; bổ sung order_requests riêng tư
+để replay mutation nguyên tử theo actor/request_key/input chuẩn hóa. Không cấp staff
+hoặc sửa giá/tên/tồn/catalog hiện có, không chạy trên hosted. Manager/sales ghi đơn,
+warehouse đọc; anon/nonstaff/inactive bị chặn; không mở direct DML.
+
+Giữ snapshot tên/giá/người nhận, refresh chỉ đổi giá rõ ràng, tổng NUMERIC trả string.
+Khóa order/kho và inventory theo UUID, phối hợp C2 để chống oversell; ledger SALE/CANCEL
+khớp kho/sản phẩm/lượng, độc lập key từng dòng. Trigger bảo vệ nội dung/trạng thái và
+kiểm ledger tại commit. PostgreSQL thật phát hiện deferred trigger cần quyền nội bộ
+sau RPC: đổi SECURITY DEFINER cho enforce_order_has_item và check_order_ledger, giữ
+search_path rỗng và thu hồi EXECUTE, không nới quyền bảng cho người dùng.
+
+C3/C4 mới hoàn thiện lát cắt DB/RPC, chưa đóng milestone: HTTP/BFF/UI và JWT/PostgREST
+cho RPC mới còn thiếu; C5 Elasticsearch chưa làm. Hợp đồng, kiểm thử, điều kiện apply
+và đường khôi phục tại [SALES_ORDER_DATABASE](SALES_ORDER_DATABASE.md). Không replay
+chain vào hosted có history thủ công; rollback vận hành bằng thu hồi EXECUTE và
+forward-fix, không xóa lịch sử hoặc receipt. Bằng chứng thực chạy tại [TESTING](TESTING.md).
+
+
+## D048 — Áp dụng CSDL đơn hàng lên hosted Shopbase (30/11/2026)
+
+Đã áp dụng duy nhất migration đơn hàng mới lên project rbhqkpjvbnuhhfhwrhdo, main
+gắn nhãn PRODUCTION, theo ủy quyền cụ thể. Dashboard SQL Editor được dùng vì
+connector không có quyền đúng project. Guard, timeout khóa và fingerprint 13 bảng
+trong transaction bảo đảm dữ liệu cũ không đổi; lưu trước định nghĩa hai hàm bị thay.
+Không replay history, seed, cấp staff hoặc tạo giao dịch mẫu trên hosted.
+
+Sau commit: verifier đạt, 12/12 RLS, RPC/helpers đúng quyền; anon REST RPC trả
+401/42501, SQL role smoke deny đạt. Chưa kiểm JWT staff mutation hoặc HTTP/UI đơn;
+C3/C4 không đóng toàn bộ milestone. Advisor flags intentional SECURITY DEFINER
+và RLS no policy được giải thích trong [receipt](SALES_ORDERS_HOSTED_DEPLOYMENT.md).
+History CLI giữ nguyên, không tạo dữ liệu lịch sử giả để khớp migration tree.
+
+## D049 — Đồng bộ tìm kiếm sales bằng outbox và worker riêng (05/12/2026)
+
+Trigger ghi outbox cùng transaction nghiệp vụ, gộp một dòng mỗi thực thể; worker
+ngoài request gọi RPC chỉ dành cho service_role, ghi Elasticsearch bằng external
+version nên sự kiện cũ không đè mới; lỗi giữ lại hàng đợi với mã không chứa PII và
+backoff. Reload tạo index mới, đối chiếu số lượng, đổi alias nguyên tử và tạm giữ
+sự kiện để phát lại. BFF dùng khóa chỉ đọc, worker khóa chỉ ghi, không dùng chung
+khóa/biến môi trường với catalog; mật khẩu quản trị chỉ cho setup/reload. Mới áp
+dụng và kiểm trên local; chưa apply hosted. Khôi phục: migration mới gỡ trigger
+`*_search_outbox`, forward-fix rồi reload.

@@ -1,5 +1,12 @@
 # Kiểm thử và nghiệm thu requirements CSDL
 
+**Cập nhật 05/12/2026:** HTTP `/api/v1/sales/orders` và tab "Đơn hàng" tại `/internal/sales` đã có. Supabase **local** (đã áp 14/14 migration): runner Auth/JWT/BFF/PostgREST 53/53; trình duyệt đi luồng tạo → sửa → xác nhận → hoàn tất. Hosted chưa kiểm. C3/C4 chưa đóng cổng nghiệm thu. Các ghi chú cũ hơn bên dưới là lịch sử.
+
+**C5 — thực chạy 05/12/2026, local:** `node scripts/verify-sales-search-local.mjs` (Supabase local đã áp `20261205160000`, Elasticsearch 9.5.4 TLS một node, BFF `next dev`, JWT thật, dữ liệu giả) đạt 20/20. KT23: SKU/mã đơn khớp chính xác đứng đầu, tên có và không dấu, phone `0…` và `+84…`, 12 kết quả qua 3 trang không trùng, từ khóa lạ trả 0; nonstaff 403; khóa search không ghi được, khóa worker không đọc/xóa index được. KT24: dừng Elasticsearch thì search 503, vẫn tạo/xác nhận đơn, lỗi `ES_UNAVAILABLE` được ghi và đồng bộ lại sau khi khôi phục. KT25: reload hai lần khớp số lượng nguồn, đơn nháp đã xóa không còn, đơn cũ giữ tên snapshot, giá/tồn đọc lại từ DB. Trình duyệt: tìm sản phẩm/khách để lập đơn nháp, tìm và mở đơn, thông báo lỗi khi Elasticsearch tắt, không tràn ngang ở 390px. Chưa kiểm: hosted, dữ liệu lớn/độ trễ, nhiều worker đồng thời trên PostgreSQL, mất kết nối giữa lúc reload (chỉ có unit test).
+
+**Cập nhật CSDL 30/11/2026:** RPC đơn hàng C3/C4 và trigger/receipt đã áp dụng lên hosted Shopbase; xác minh 12/12 bảng RLS, quyền RPC và dữ liệu cũ không đổi. HTTP/UI đơn và JWT staff cho RPC mới chưa nghiệm thu. Xem [CSDL đơn hàng](SALES_ORDER_DATABASE.md) và [biên bản hosted](SALES_ORDERS_HOSTED_DEPLOYMENT.md); các trạng thái theo ngày cũ bên dưới là lịch sử.
+
+
 Chuẩn duy nhất: [REQUIREMENTS §8](REQUIREMENTS.md), KT01–KT28. Mốc: [ROADMAP](ROADMAP.md). Bản test marketplace/AI/payment cũ giữ tại [TESTING-marketplace-baseline](TESTING-marketplace-baseline.md), không thay bằng chứng sales.
 
 ## Phân biệt bằng chứng
@@ -19,18 +26,18 @@ Screenshot/build không chứng minh nghiệp vụ/quyền. Không dùng service
 | KT03 | Phone hai dạng và sửa giữ phone | C1 PGlite; PostgreSQL race xác nhận hai phone tương đương chuẩn hóa chỉ tạo một row; runner Auth thật tạo khách hợp lệ, chưa lặp riêng ca sửa phone |
 | KT04 | Phone không hợp lệ | C1 PGlite có; chưa gọi riêng DTO phone sai qua local BFF |
 | KT05 | Tên/NFC/email/null | C1 PGlite có; runner local tạo DTO khách qua Auth/BFF/PostgREST thật nhưng không lặp toàn bộ ca NFC/email |
-| KT06 | Lượng/giá sai, không lưu một phần | Giá DB/RPC và quantity schema có; lưu đơn/rollback nhiều dòng C3–C4 chưa có |
-| KT07–KT08 | Nháp không trừ kho, dòng trùng, ít nhất một dòng | C3 chưa triển khai/nghiệm thu |
-| KT09–KT15 | Xác nhận đúng kho, thiếu dòng rollback, retry/hủy/hoàn tất/khóa đơn | C4 chưa triển khai/nghiệm thu |
-| KT16–KT17 | Snapshot, chủ động lấy giá, tổng chính xác | C3–C4 chưa triển khai/nghiệm thu |
-| KT18–KT19 | Bán đồng thời và lỗi giữa bước | C4 chưa triển khai; cần PostgreSQL nhiều connection và fault injection |
+| KT06 | Lượng/giá sai, không lưu một phần | Giá C1 và quantity/total DB đơn đã kiểm PGlite; lỗi đơn không lưu một phần; còn HTTP/JWT/UI đơn |
+| KT07–KT08 | Nháp không trừ kho, dòng trùng, ít nhất một dòng | DB/RPC và PGlite đã kiểm; còn HTTP/UI/JWT của C3 |
+| KT09–KT15 | Xác nhận đúng kho, thiếu dòng rollback, retry/hủy/hoàn tất/khóa đơn | DB/RPC đã kiểm PGlite và PostgreSQL nhiều connection; còn HTTP/UI/JWT của C4 |
+| KT16–KT17 | Snapshot, chủ động lấy giá, tổng chính xác | DB/RPC snapshot/refresh/tổng có PGlite; còn HTTP/UI/JWT |
+| KT18–KT19 | Bán đồng thời và lỗi giữa bước | PostgreSQL 17.11 cô lập đã kiểm tranh tồn và fault injection C4; xem bằng chứng 30/11 bên dưới |
 | KT20 | Nhập/xuất/điều chỉnh/retry/ledger bất biến | C2 integration và PostgreSQL concurrency; local Supabase Auth/JWT/PostgREST kiểm IN/OUT, replay, conflict, stock âm, quyền role và ledger |
 | KT21 | FK, xóa nháp/inventory/lịch sử | C1 FK category→product; C2 kiểm bỏ phân bổ khi tồn=0/no ledger và chặn khi có history; đơn DRAFT thuộc C3 |
 | KT22 | Inactive, ngừng kho có điều kiện | C2 guard/race ngừng kho đã kiểm PostgreSQL; local JWT thật xác nhận staff inactive bị từ chối; confirm/completion thuộc C4 |
 | KT23–KT25 | Search/phân trang, ES lỗi, khôi phục hai lần | C5 chưa triển khai/nghiệm thu |
-| KT26 | Snapshot người nhận/đổi khách | C3 chưa triển khai/nghiệm thu |
+| KT26 | Snapshot người nhận/đổi khách | DB/RPC và PGlite đã kiểm; còn HTTP/UI/JWT của C3 |
 | KT27 | Rollback thao tác kho | PGlite và fault injection PostgreSQL 17.11 thật qua BFF/PostgREST: lỗi insert ledger trả 409, quantity trước/sau bằng 0 |
-| KT28 | Xuất thủ công cạnh tranh confirm và key khác nội dung | C4 chưa triển khai; C2 key replay/conflict có integration test, nhưng chưa có đua với confirm |
+| KT28 | Xuất thủ công cạnh tranh confirm và key khác nội dung | PostgreSQL cô lập đã kiểm OUT/confirm hai thứ tự và key khác nội dung; còn JWT/BFF/UI |
 
 Không đánh dấu ca đạt toàn bộ khi mới có phần nền. C6 phải chạy **riêng từng ca KT01–KT28** theo nguồn, không chỉ báo nhóm ở bảng này.
 
@@ -134,3 +141,56 @@ Hoặc `pnpm check` cho bốn lệnh backend đầu. Script Supabase sales chạ
 `Mã KT | ngày/commit | môi trường và phiên bản | fixture riêng | lệnh/thao tác | expected | actual | đối chiếu DB/index | pass/fail/chưa kiểm | blocker`.
 
 Không đưa JWT, mật khẩu, phone/address thật vào báo cáo/log. Với race/rollback, đối chiếu orders, inventory, stock_movements trước/sau; test key retry cùng/khác nội dung và lỗi giữa bước. Search phải thử ngừng ES, khôi phục/nạp lại hai lần. UI kiểm bàn phím/focus, zoom 200%, 360/768/1280px và lỗi dịch vụ. Đạt đồ án không thay điều kiện vận hành/backup/restore/ủy quyền production.
+
+
+## CSDL đơn hàng C3/C4 — thực chạy 30/11/2026
+
+Migration mới `20261129174232_sales_order_transactions.sql`; hợp đồng và giới hạn
+tại [SALES_ORDER_DATABASE](SALES_ORDER_DATABASE.md). Đây là phần database, chưa có
+HTTP/UI hoặc nghiệm thu Supabase JWT/PostgREST cho RPC mới, chưa apply hosted.
+
+| Lệnh / môi trường | Expected | Actual |
+|---|---|---|
+| `pnpm check` | Typecheck, unit, integration và BFF build đạt | Exit 0; 166 unit + 114 integration = **280 test**, build đạt |
+| `pnpm --dir frontend build` | Build UI hiện có | Exit 0; cảnh báo chunk >500 kB, không phải lỗi build |
+| `pnpm exec vitest run tests/integration/sales-orders.test.ts tests/integration/migration-chain.test.ts` | Snapshot, state, replay, quyền và chain hợp lệ | 18 ca đơn + 1 ca chain; đã chạy trong lượt pnpm check cuối |
+| `python3 scripts/verify-sales-orders-postgres.py --container shopbase-orders-validation-20261130` | Chain/transaction/grants/race trên PostgreSQL nhiều connection | **27/27** đạt; PostgreSQL 17.11, DB mới `sales_orders_dee7db8eae09`, network none, dữ liệu tổng hợp |
+| `supabase/tests/verify_sales_deployment.sql` qua harness | 12 bảng sales/RLS, grants/helper, đơn không rỗng, tổng/ledger hợp lệ | Đạt trên PGlite chain và PostgreSQL cô lập; chưa chạy hosted |
+
+Runner kiểm DB rỗng trước apply, ghi filename/SHA-256 toàn bộ migration vào
+`test_harness.migration_history`. Đây không phải history Supabase thật; Auth/Storage/
+Realtime stub chỉ trong harness. Không sửa các container/database sẵn có của dự án.
+Container validation riêng được dừng sau kiểm thử; không xóa dữ liệu kiểm tra.
+
+| Mã KT / phần kiểm | Expected | Actual |
+|---|---|---|
+| KT06–KT08 | Reject lượng/dòng/giá client/tổng sai, nháp không trừ kho, không đơn rỗng | PGlite đạt, không lưu đơn hoặc phần sửa lỗi; PG xác nhận nháp không đổi tồn |
+| KT09–KT11 | Đúng kho, một dòng thiếu rollback toàn đơn, confirm lặp trừ một lần | PGlite kiểm kho thứ hai không đổi; PG kiểm rollback dòng sau và hai connection/key chỉ một SALE |
+| KT12–KT15 | Hủy nháp không đổi tồn; hủy xác nhận đúng một lần/từng dòng; khóa đơn, hoàn tất không trừ thêm | PGlite đạt; PG kiểm cancel lặp, đa dòng với key riêng, cancel tranh complete; ledger khớp |
+| KT16–KT17, KT26 | Snapshot giữ nguyên tới thao tác rõ ràng, đổi khách lấy lại người nhận, tổng NUMERIC | PGlite đạt, gồm trần tổng và sửa nháp lỗi không thay bản gốc |
+| KT18 | Hai đơn A=4 tranh tồn A=5 chỉ một thành công | PG hai backend thật, quan sát pg_blocking_pids; tồn cuối 1, đơn thua giữ DRAFT/không SALE |
+| KT19 | Ghi SALE/CANCEL lỗi không lưu một phần | PG fault injection: tồn/trạng thái/ledger/receipt rollback; retry cùng key thành công một lần |
+| KT21–KT22 | Không xóa dữ liệu tham chiếu; xóa nháp nguyên tử; inactive và ngừng kho được kiểm | PGlite FK/xóa/active đạt; PG hai thứ tự create-draft/deactivate-warehouse, không tạo nháp tại kho ngừng |
+| KT28 | OUT=4 và confirm A=4 tranh tồn A=5, cùng key khác lượng xung đột | PG kiểm cả hai thứ tự với lock wait thật; chỉ một giảm tồn, cuối 1; key khác nội dung bị từ chối |
+| Quyền/RLS | Chỉ manager/sales ghi đơn; warehouse đọc; outsider/inactive/anon không ghi; private helpers/receipts không lộ | PGlite và PG đạt; thử cấp SELECT tạm trong transaction vẫn đọc 0 dòng nhờ RLS, sau đó rollback grants |
+
+Các nhóm trên ghi phần DB đã kiểm, **không đóng toàn bộ ca nghiệm thu ứng dụng**.
+KT23–KT25 Elasticsearch, HTTP/BFF/UI đơn, JWT thật cho RPC mới và nghiệm thu độc lập
+đầy đủ KT01–KT28 vẫn còn. Bằng chứng hosted 29/11 là lịch sử C1/C2/catalog, không
+chứng minh migration đơn mới đã có trên hosted.
+
+
+## Áp dụng và xác minh hosted C3/C4 — 30/11/2026
+
+Sau lượt kiểm cô lập phía trên, đã áp dụng migration mới lên đúng Shopbase theo
+ủy quyền; [biên bản, hash và dữ liệu trước/sau](SALES_ORDERS_HOSTED_DEPLOYMENT.md).
+Verifier chạy trong transaction apply và độc lập sau commit đều đạt. Có 12/12 bảng
+sales RLS, sales_order_api/trigger/receipt đúng cấu hình; fingerprint 13 bảng cũ
+không đổi, source giữ 20.000 và sales giữ 7.803 sản phẩm/phân bổ tồn.
+
+SQL role smoke (ROLLBACK) kiểm anon/nonstaff RPC và direct orders/receipt đều deny.
+PostgREST HTTPS không JWT trả 401/42501 đúng quyền EXECUTE, xác nhận schema cache
+đã nhận RPC mới. Đây chưa phải kiểm thử mutation bằng JWT staff: staff vẫn 0; không
+tạo user/staff/khách/đơn/ledger thử trên hosted. HTTP/UI đơn, positive staff JWT
+flow và toàn bộ KT01–KT28 vẫn chưa nghiệm thu. Advisor Center đã đọc, còn cảnh báo
+intentional/ngoài phạm vi được ghi trong receipt, không tuyên bố toàn project sạch.

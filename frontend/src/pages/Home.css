@@ -22,6 +22,7 @@
 .catalog-category-control label { min-height: 0; margin: 0; font-size: 14px; line-height: 20px; color: var(--body); }
 .catalog-result-count { color: var(--muted); font-size: 14px; white-space: nowrap; line-height: 44px; }
 .catalog-empty { margin: 24px 0; }
+.search-mode-note { margin: 8px 0; color: var(--muted); font-size: 13px; }
 @media (max-width: 640px) {
   .catalog-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 16px; gap: 8px 10px; }
   .catalog-category-control label { font-size: 13px; }

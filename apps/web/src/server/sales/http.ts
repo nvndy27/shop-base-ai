@@ -3,7 +3,8 @@ import { AppError } from '@shop/domain';
 import { z } from '@shop/contracts';
 import {
  inputs, resource, pagination, inventoryAllocation, inventoryFilter,
- movementInput, movementFilter,
+ movementInput, movementFilter, searchQuery, type SalesSearchQuery,
+ orderCreate, orderUpdate, orderCommand, orderFilter,
 } from './contracts';
 import { parseBody } from '../http';
 
@@ -11,6 +12,7 @@ type Dependencies = {
  authenticate: (request: Request) => Promise<unknown>;
  appOrigin: () => string;
  rpc: (request: Request, input: Record<string, unknown>) => Promise<unknown>;
+ search?: (request: Request, query: SalesSearchQuery) => Promise<unknown>;
 };
 
 export function createSalesHandler(deps: Dependencies) {
@@ -23,7 +25,16 @@ export function createSalesHandler(deps: Dependencies) {
   };
   try {
    const url = new URL(request.url);
-   const match = url.pathname.match(/^\/api\/v1\/sales\/(categories|products|customers|warehouses|inventory)(?:\/([^/]+))?(?:\/([^/]+))?$/);
+   if (url.pathname === '/api/v1/sales/search' && request.method === 'GET') {
+    if (request.headers.get('origin') && request.headers.get('origin') !== deps.appOrigin()) {
+     throw new AppError(403,'FORBIDDEN','Nguồn không được phép.');
+    }
+    await deps.authenticate(request);
+    const parsed = parseQuery(url, searchQuery);
+    if (!deps.search) throw new AppError(503,'SEARCH_UNAVAILABLE','Tìm kiếm tạm thời không khả dụng. Vui lòng thử lại.');
+    return Response.json(await deps.search(request, parsed), { status: 200, headers });
+   }
+   const match = url.pathname.match(/^\/api\/v1\/sales\/(categories|products|customers|warehouses|inventory|orders)(?:\/([^/]+))?(?:\/([^/]+))?$/);
    if (!match) throw new AppError(404,'NOT_FOUND','Không tìm thấy endpoint.');
    if (request.headers.get('origin') && request.headers.get('origin') !== deps.appOrigin()) {
     throw new AppError(403,'FORBIDDEN','Nguồn không được phép.');
@@ -34,6 +45,11 @@ export function createSalesHandler(deps: Dependencies) {
    const firstSegment = match[2] ?? null;
    const secondSegment = match[3] ?? null;
    const method = request.method;
+
+   if (resourceName === 'orders') {
+    const input = await orderRequest(request, url, method, firstSegment, secondSegment);
+    return Response.json(await deps.rpc(request,{table:'orders',...input}),{status:input.op === 'create' ? 201 : 200,headers});
+   }
 
    if (resourceName === 'inventory') {
     let table: string;
@@ -95,6 +111,31 @@ export function createSalesHandler(deps: Dependencies) {
    });
   }
  };
+}
+
+const orderActions: Record<string,string> = {'refresh-prices':'refresh_prices',confirm:'confirm',complete:'complete',cancel:'cancel'};
+// 1000 lines of {product_id,quantity} do not fit the default 16 KiB body limit.
+const orderBodyBytes = 131072;
+
+async function orderRequest(request: Request, url: URL, method: string, first: string | null, action: string | null) {
+ if (!first && method === 'GET') return {op:'list',data:parseQuery(url,orderFilter)};
+ assertNoQuery(url);
+ if (!first && method === 'POST') {
+  const {request_key,...data} = await parseBody(request,orderCreate,orderBodyBytes);
+  return {op:'create',request_key,data};
+ }
+ if (first) {
+  const id = z.uuid().parse(first);
+  if (!action && method === 'GET') return {op:'get',id};
+  if (!action && method === 'PUT') {
+   const {request_key,...data} = await parseBody(request,orderUpdate,orderBodyBytes);
+   return {op:'update',id,request_key,data};
+  }
+  const op = !action && method === 'DELETE' ? 'delete' :
+   action && method === 'POST' && Object.hasOwn(orderActions,action) ? orderActions[action]! : null;
+  if (op) return {op,id,...await parseBody(request,orderCommand)};
+ }
+ throw new AppError(404,'NOT_FOUND','Không tìm thấy endpoint.');
 }
 
 function assertNoQuery(url: URL): void {

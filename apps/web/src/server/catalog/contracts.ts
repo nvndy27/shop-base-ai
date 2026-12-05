@@ -23,5 +23,5 @@ export type CatalogRepository={
   read:(query:{ids?:string[];category?:string;after?:string;limit:number})=>Promise<Product[]>;
   categories:()=>Promise<z.infer<typeof categoriesDto>>;
 };
-export type SearchResult={ids:string[];total:number};
+export type SearchResult={ids:string[];total:number;engine?:'elasticsearch'|'catalog-fallback'};
 export type SearchAdapter={search:(query:CatalogQuery,suggest:boolean)=>Promise<SearchResult>};

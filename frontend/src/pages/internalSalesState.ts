@@ -69,3 +69,16 @@ export async function loadNextSalesPage<T>(
     page,
   };
 }
+
+// Same operation + same payload keeps its request_key until it succeeds, so a
+// retry after a lost response cannot apply the order mutation twice.
+export function createRequestKeys(newKey: () => string = () => crypto.randomUUID()) {
+  const pending = new Map<string, string>();
+  return async function send<T>(signature: string, run: (requestKey: string) => Promise<T>): Promise<T> {
+    const key = pending.get(signature) ?? newKey();
+    pending.set(signature, key);
+    const result = await run(key);
+    pending.delete(signature);
+    return result;
+  };
+}

@@ -282,12 +282,54 @@ async function markFixtureInactive(managerToken) {
     }
   }
   if (fixture.customerId) {
-    const result = await bff(`customers/${fixture.customerId}`, { method: "DELETE", token: managerToken });
+    // Orders keep a RESTRICT reference, so a customer with history is deactivated instead.
+    const result = fixture.orders
+      ? await bff(`customers/${fixture.customerId}/active`, { method: "PATCH", token: managerToken, body: { is_active: false } })
+      : await bff(`customers/${fixture.customerId}`, { method: "DELETE", token: managerToken });
     if (!result.response.ok) {
       process.exitCode = 1;
       console.error("CLEANUP could not delete synthetic customer fixture.");
     }
   }
+}
+
+async function verifyOrders({ manager, sales, warehouse, unstaffed }) {
+  const stock = async () => (await bff(`inventory?warehouse_id=${fixture.warehouseId}&product_id=${fixture.productId}`, { token: manager.token })).data?.items?.[0]?.quantity;
+  await bff("inventory/movements", { method: "POST", token: warehouse.token, body: {
+    warehouse_id: fixture.warehouseId, product_id: fixture.productId, movement_type: "IN", quantity_delta: 3,
+    reason: `LOCAL_VERIFY_ORDER_${tag}`, request_key: randomUUID() } });
+  const draft = (code, quantity) => ({ request_key: randomUUID(), code: `${code}${tag}`, customer_id: fixture.customerId,
+    warehouse_id: fixture.warehouseId, items: [{ product_id: fixture.productId, quantity }] });
+  const command = (id, action, token = sales.token, request_key = randomUUID()) =>
+    bff(`orders/${id}/${action}`, { method: "POST", token, body: { request_key } });
+  const expectStatus = (name, response, status, code = null) => check(name,
+    response.response.status === status && (!code || response.data?.error?.code === code),
+    `HTTP ${response.response.status} ${response.data?.error?.code ?? response.data?.status ?? ""}`);
+
+  expectStatus("Warehouse role cannot create orders", await bff("orders", { method: "POST", token: warehouse.token, body: draft("OW", 1) }), 403);
+  expectStatus("Nonstaff cannot list orders", await bff("orders", { token: unstaffed.token }), 403);
+  const first = await bff("orders", { method: "POST", token: sales.token, body: draft("OA", 2) });
+  fixture.orders = true;
+  check("KT07 (phần nháp) sales creates a draft with server total and no stock change",
+    first.response.status === 201 && first.data?.total === "24000" && await stock() === 3, `HTTP ${first.response.status} total=${first.data?.total}`);
+  expectStatus("Warehouse role reads an order", await bff(`orders/${first.data.id}`, { token: warehouse.token }), 200);
+  const confirmKey = randomUUID();
+  expectStatus("KT09 (một kho) confirm", await command(first.data.id, "confirm", sales.token, confirmKey), 200);
+  await command(first.data.id, "confirm", sales.token, confirmKey);
+  check("KT11 (gửi lại tuần tự) confirm retry deducts stock once", await stock() === 1, `quantity=${await stock()}`);
+  expectStatus("KT15 confirmed order content is locked", await bff(`orders/${first.data.id}`, { method: "PUT", token: sales.token,
+    body: { request_key: randomUUID(), note: "x" } }), 409, "ORDER_LOCKED");
+  const second = await bff("orders", { method: "POST", token: sales.token, body: draft("OB", 2) });
+  expectStatus("KT10 (một dòng) insufficient stock blocks confirm", await command(second.data.id, "confirm"), 409, "INSUFFICIENT_STOCK");
+  expectStatus("KT13 cancel confirmed order", await command(first.data.id, "cancel"), 200);
+  check("KT13 cancel restores stock", await stock() === 3, `quantity=${await stock()}`);
+  await command(second.data.id, "confirm");
+  expectStatus("Complete confirmed order", await command(second.data.id, "complete"), 200);
+  expectStatus("KT15 completed order cannot be cancelled", await command(second.data.id, "cancel"), 409, "INVALID_TRANSITION");
+  check("Completion does not deduct again", await stock() === 1, `quantity=${await stock()}`);
+  const third = await bff("orders", { method: "POST", token: sales.token, body: draft("OC", 1) });
+  expectStatus("Delete draft order", await bff(`orders/${third.data.id}`, { method: "DELETE", token: sales.token, body: { request_key: randomUUID() } }), 200);
+  expectStatus("Deleted order is 404", await bff(`orders/${third.data.id}`, { token: sales.token }), 404, "NOT_FOUND");
 }
 
 async function main() {
@@ -499,6 +541,8 @@ async function main() {
       afterFault.data?.items?.[0]?.quantity === 0,
     `quantity before=${beforeFault.data?.items?.[0]?.quantity ?? "missing"}, after=${afterFault.data?.items?.[0]?.quantity ?? "missing"}`);
 
+  await verifyOrders({ manager, sales, warehouse, unstaffed });
+
   console.log(`RESULT ${results.length}/${results.length} local Auth/JWT/PostgREST checks passed.`);
   console.log("Synthetic ledger and referenced inventory/product/warehouse rows remain in this local-only database because the stock ledger is immutable; they are tagged and deactivated.");
 }
@@ -521,11 +565,14 @@ try {
   await stopWeb();
   if (accounts.length) {
     const ids = idListSql(accounts.map((account) => account.id));
-    const cleanup = psql(`delete from sales.staff where user_id in (${ids}); delete from public.addresses where user_id in (${ids}); delete from public.user_roles where user_id in (${ids}) or granted_by in (${ids}); delete from public.profiles where user_id in (${ids}); delete from auth.users where id in (${ids});`, true);
+    // Immutable order receipts keep their actor: revoke every staff grant, delete only unreferenced users.
+    const free = `id in (${ids}) and id not in (select actor_id from sales.order_requests)`;
+    const freeIds = `select id from auth.users where ${free}`;
+    const cleanup = psql(`delete from sales.staff where user_id in (${ids}); delete from public.addresses where user_id in (${freeIds}); delete from public.user_roles where user_id in (${freeIds}) or granted_by in (${freeIds}); delete from public.profiles where user_id in (${freeIds}); delete from auth.users where ${free};`, true);
     if (cleanup.status !== 0) {
       process.exitCode = 1;
       console.error("CLEANUP local Auth test accounts could not be removed.");
     }
-    else console.log(`CLEANUP removed ${accounts.length} synthetic Auth users and staff rows.`);
+    else console.log(`CLEANUP revoked ${accounts.length} synthetic staff grants; users without order receipts removed.`);
   }
 }

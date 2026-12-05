@@ -81,6 +81,7 @@ export default function Home() {
     <div id="products" className="product-grid grid grid-4-cols" aria-label={t("Sản phẩm")} aria-busy={loading}>
       {!loading && products.map(product => <ProductCard key={product.id} product={product} returnTo={returnTo} />)}
     </div>
+    {result?.engine === 'catalog-fallback' && <p className="search-mode-note">Kết quả khớp từ trực tiếp trong catalog; chưa có xếp hạng BM25 của Elasticsearch.</p>}
     {!loading && !error && products.length === 0 && <p className="catalog-empty">{t("Không tìm thấy sản phẩm phù hợp.")}</p>}
     {result && <nav className="catalog-pagination" aria-label={t("Phân trang sản phẩm")}>
       <button type="button" className="button-secondary" disabled={!history.length || loading} onClick={previous}>{t("Trang trước")}</button>
