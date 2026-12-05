@@ -42,8 +42,8 @@ export function createCatalogHandler(deps:{repository:()=>CatalogRepository;sear
         const rows=result.ids.length?await deps.repository().read({ids:result.ids,category:q.category,limit:suggest?6:q.limit}):[];
         const byId=new Map(rows.map(p=>[p.id,p]));
         const items=result.ids.flatMap(id=>{const product=byId.get(id);return product?[product]:[];});
-        if(suggest)return json({items:(await present(items)).map(p=>({id:p.id,label:p.display_title ?? p.title,query:p.title,kind:language.data==='en'?'Product':'Sản phẩm'})),engine:'elasticsearch'});
-        return json({items:await present(items),total:result.total,total_source:'index',page:q.page,limit:q.limit,has_more:q.page<80&&q.page*q.limit<result.total,engine:'elasticsearch'});
+        if(suggest)return json({items:(await present(items)).map(p=>({id:p.id,label:p.display_title ?? p.title,query:p.title,kind:language.data==='en'?'Product':'Sản phẩm'})),engine:result.engine ?? 'elasticsearch'});
+        return json({items:await present(items),total:result.total,total_source:result.engine==='catalog-fallback'?'database':'index',page:q.page,limit:q.limit,has_more:q.page<80&&q.page*q.limit<result.total,engine:result.engine ?? 'elasticsearch'});
       }
       if(q.page!==1)throw new AppError(422,'VALIDATION_ERROR','Danh sách sản phẩm sử dụng con trỏ after.');
       const repository=deps.repository();

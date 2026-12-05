@@ -2,10 +2,10 @@ import 'server-only';
 import { createClient } from '@supabase/supabase-js';
 import { z } from '@shop/contracts';
 import { AppError } from '@shop/domain';
-import { readConfig } from '../env';
+import { readCatalogConfig } from '../env';
 import { productDto,categoriesDto,type CatalogRepository } from './contracts';
 export function catalogRepository():CatalogRepository {
-  const config=readConfig();
+  const config=readCatalogConfig();
   const client=createClient(config.SUPABASE_URL,config.SUPABASE_PUBLISHABLE_KEY,{
     auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
     global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(7000)})},

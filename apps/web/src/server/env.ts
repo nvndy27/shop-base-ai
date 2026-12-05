@@ -31,6 +31,15 @@ const configSchema = z.strictObject({
   }),
 });
 
+const catalogConfigSchema = z.strictObject({
+  CATALOG_SUPABASE_URL: z.url().refine((value) => {
+    const url = new URL(value);
+    return !url.username && !url.password && !url.search && !url.hash &&
+      url.pathname === "/" && url.protocol === "https:";
+  }),
+  CATALOG_SUPABASE_PUBLISHABLE_KEY: z.string().refine(isPublicKey),
+});
+
 export function readConfig(env: Readonly<Record<string, string | undefined>> = process.env) {
   const result = configSchema.safeParse({
     SUPABASE_URL: env.SUPABASE_URL,
@@ -42,4 +51,18 @@ export function readConfig(env: Readonly<Record<string, string | undefined>> = p
     throw new AppError(503, "SERVICE_UNAVAILABLE", "Dịch vụ chưa được cấu hình.");
   }
   return result.data;
+}
+
+// The public academic catalog may live in a hosted Supabase project while auth
+// and commerce stay on local Supabase during development. Only the catalog
+// repository should use this optional read-only public endpoint.
+export function readCatalogConfig(env: Readonly<Record<string, string | undefined>> = process.env) {
+  const base = readConfig(env);
+  if (!env.CATALOG_SUPABASE_URL && !env.CATALOG_SUPABASE_PUBLISHABLE_KEY) return base;
+  const result = catalogConfigSchema.safeParse({
+    CATALOG_SUPABASE_URL: env.CATALOG_SUPABASE_URL,
+    CATALOG_SUPABASE_PUBLISHABLE_KEY: env.CATALOG_SUPABASE_PUBLISHABLE_KEY,
+  });
+  if (!result.success) throw new AppError(503, "SERVICE_UNAVAILABLE", "Dịch vụ sản phẩm chưa được cấu hình.");
+  return { SUPABASE_URL: result.data.CATALOG_SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY: result.data.CATALOG_SUPABASE_PUBLISHABLE_KEY };
 }
