@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { client } from '../auth/client';
 import { createApi } from '../auth/api';
 import SalesSearch from './SalesSearch.jsx';
@@ -64,6 +64,20 @@ export default function SalesOrders({ onError, onNotice }) {
     return () => { current = false; };
   }, [page, status, refresh, onError]);
 
+  // Live stock beside each line shows that a draft has not taken anything out.
+  const [lineStock, setLineStock] = useState({});
+  useEffect(() => {
+    let current = true;
+    setLineStock({});
+    // shortcut: first 50 lines only, one request each; add a bulk read when orders get that long.
+    Promise.all((order?.items ?? []).slice(0, 50).map(item =>
+      api(`/api/v1/sales/inventory?${new URLSearchParams({ warehouse_id: order.warehouse_id, product_id: item.product_id, page: '1', page_size: '1' })}`)
+        .then(result => [item.product_id, result.items[0]?.quantity ?? 0])))
+      .then(entries => { if (current) setLineStock(Object.fromEntries(entries)); })
+      .catch(() => {}); // cells stay "—", for example for a role that cannot read inventory
+    return () => { current = false; };
+  }, [order]);
+
   async function run(action) {
     setBusy(true); onError(''); onNotice('');
     try { await action(); } catch (reason) { onError(reason.message); }
@@ -95,7 +109,12 @@ export default function SalesOrders({ onError, onNotice }) {
     });
   }
 
-  const open = id => run(async () => show(await api(`/api/v1/sales/orders/${id}`)));
+  const detail = useRef(null);
+  // On narrow screens the detail sits below the whole list, so bring it into view.
+  const open = id => run(async () => {
+    show(await api(`/api/v1/sales/orders/${id}`));
+    detail.current?.scrollIntoView({ block: 'nearest' });
+  });
 
   function mutate(method, path, body, notice) {
     return run(async () => {
@@ -152,7 +171,7 @@ export default function SalesOrders({ onError, onNotice }) {
         view === 'empty' ? <p>Chưa có đơn hàng ở trang này.</p> :
         <ul className="internal-sales__records">{rows.map(row => <li key={row.id}>
           <div><h3>{row.code}</h3><p>{row.recipient_name} · {vnd(row.total)}</p>
-            <span className="internal-sales__badge">{statusLabels[row.status]}</span></div>
+            <span className={`internal-sales__status is-${row.status}`}>{statusLabels[row.status]}</span></div>
           <div className="internal-sales__row-actions"><button type="button" disabled={busy} onClick={() => open(row.id)}>Mở</button></div>
         </li>)}</ul>}
       <div className="internal-sales__pagination">
@@ -163,16 +182,21 @@ export default function SalesOrders({ onError, onNotice }) {
       </div>
     </section>
 
-    <section className="internal-sales__panel internal-sales__form">
-      <h2>{order ? `Đơn ${order.code} · ${statusLabels[order.status]}` : 'Tạo đơn nháp'}</h2>
+    <section ref={detail} className="internal-sales__panel internal-sales__form">
+      <div className="internal-sales__order-head">
+        <h2>{order ? `Đơn ${order.code}` : 'Tạo đơn nháp'}</h2>
+        {order && <span className={`internal-sales__status is-${order.status}`}>{statusLabels[order.status]}</span>}
+      </div>
       {order && <>
+        {order.status === 'DRAFT' && <p className="internal-sales__callout">Đơn nháp chưa giữ và chưa trừ tồn. Tồn chỉ giảm khi xác nhận.</p>}
         <p>{order.recipient_name} · {order.recipient_phone}<br />{order.shipping_address}</p>
         <div className="internal-sales__table-wrap"><table>
-          <thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>
+          <thead><tr><th>Sản phẩm</th><th className="is-number">SL</th><th className="is-number">Tồn tại kho</th><th className="is-number">Đơn giá</th><th className="is-number">Thành tiền</th></tr></thead>
           <tbody>{order.items.map(item => <tr key={item.product_id}><td>{item.product_name_at_order}</td>
-            <td>{item.quantity}</td><td>{vnd(item.unit_price)}</td><td>{vnd(item.line_total)}</td></tr>)}</tbody>
-          <tfoot><tr><th colSpan={3}>Tổng</th><th>{vnd(order.total)}</th></tr></tfoot>
+            <td className="is-number">{item.quantity}</td><td className="is-number">{lineStock[item.product_id] ?? '—'}</td>
+            <td className="is-number">{vnd(item.unit_price)}</td><td className="is-number">{vnd(item.line_total)}</td></tr>)}</tbody>
         </table></div>
+        <p className="internal-sales__total"><span>Tổng đơn</span><strong>{vnd(order.total)}</strong></p>
         <div className="internal-sales__actions">
           {order.status === 'DRAFT' && <>
             <button type="button" className="internal-sales__primary" disabled={busy} onClick={() => command('confirm', 'Đã xác nhận đơn và trừ tồn.', 'Xác nhận đơn đã lưu và trừ tồn kho?')}>Xác nhận</button>

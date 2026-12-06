@@ -5,6 +5,7 @@ import { commerceApi,shopProduct } from '../commerce/api';
 import { useAuth } from '../auth/context';
 import { useLanguage, useText } from '../locale/useLanguage';
 import './ProductDetail.css';
+import '../commerce/Commerce.css';
 
 export default function ProductDetail() {
   const t = useText();
@@ -60,7 +61,7 @@ function ProductDetailContent({ product, backLink }) {
             aria-label={`${language === 'en' ? 'View image' : 'Xem ảnh'} ${index + 1}: ${product.name}`} aria-pressed={image === selectedImage}
             onClick={() => setSelectedImage(image)}><img src={image} alt="" /></button>)}</div>
         </section>
-        {variant&&<div className="commerce-form"><label>{t("Biến thể")}<select value={variantId} onChange={e=>{setVariantId(e.target.value);setQuantity(1);}}>{product.variants.map(v=><option key={v.id} value={v.id}>{v.name} · {formatProductPrice({price:v.price_vnd,currency:'VND'})}</option>)}</select></label><p>{language === 'en' ? 'Available' : 'Có sẵn'}: {variant.available}</p><label>{t("Số lượng")}<input type="number" min={1} max={Math.min(99,variant.available)} value={quantity} onChange={e=>setQuantity(Number(e.target.value))}/></label></div>}
+        {variant&&<div className="commerce-form product-order-form"><label>{t("Biến thể")}<select value={variantId} onChange={e=>{setVariantId(e.target.value);setQuantity(1);}}>{product.variants.map(v=><option key={v.id} value={v.id}>{v.name} · {formatProductPrice({price:v.price_vnd,currency:'VND'})}</option>)}</select></label><p>{language === 'en' ? 'Available' : 'Có sẵn'}: {variant.available}</p><label>{t("Số lượng")}<input type="number" min={1} max={Math.min(99,variant.available)} value={quantity} onChange={e=>setQuantity(Number(e.target.value))}/></label></div>}
         <div className="product-actions"><div className="action-buttons">
           <button className="button-primary" disabled={busy||!variant||quantity<1||!Number.isInteger(quantity)||quantity>Math.min(99,variant.available)} onClick={()=>add()}>{t("Thêm vào giỏ")}</button>
           <button className="button-secondary" disabled={busy||!variant||quantity<1||!Number.isInteger(quantity)||quantity>Math.min(99,variant.available)} onClick={()=>add(true)}>{t("Mua ngay")}</button>

@@ -57,7 +57,7 @@
 
 .footer {
   background-color: var(--dark);
-  color: var(--muted);
+  color: #b3aea3; /* muted on dark: the light-theme muted token fails AA here */
   text-align: center;
   padding: var(--spacing-16) 0;
   font-size: var(--font-size-metadata);

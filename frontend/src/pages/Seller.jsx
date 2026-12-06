@@ -211,6 +211,7 @@ function SellerShop({ shop }) {
   const [cancelReason, setCancelReason] = useState('');
 
   const productItems = products.data?.items || [];
+  const previews = form.image_urls.split('\n').map(url => url.trim()).filter(Boolean);
   const orderItems = orders.data?.items || [];
 
   const normalizedQuery = productQuery.trim().toLowerCase();
@@ -471,12 +472,20 @@ function SellerShop({ shop }) {
       </div>
 
       {sectionTab === 'form' && shop.status === 'active' && (
-        <div className="commerce-stack">
-          <label className="commerce-panel commerce-form">
-            <span>Tải ảnh sản phẩm</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={upload} />
-            <span className="commerce-note">JPEG, PNG hoặc WebP tối đa 5 MB.</span>
-          </label>
+        <div className="seller-editor">
+          <section className="commerce-panel commerce-form seller-upload">
+            <h2>Ảnh sản phẩm</h2>
+            <label className="seller-dropzone">
+              <span>Tải ảnh sản phẩm</span>
+              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={upload} />
+              <span className="commerce-note">JPEG, PNG hoặc WebP tối đa 5 MB.</span>
+            </label>
+            {previews.length > 0 ? (
+              <ul className="seller-previews" aria-label="Ảnh đã thêm">
+                {previews.map((url, index) => <li key={`${index}-${url}`}><img src={url} alt={`Ảnh ${index + 1}`} /></li>)}
+              </ul>
+            ) : <p className="commerce-note">Chưa có ảnh nào.</p>}
+          </section>
 
           <form className="commerce-panel commerce-form" onSubmit={save}>
             <h2>{editing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'}</h2>
@@ -534,6 +543,8 @@ function SellerShop({ shop }) {
               Dùng ảnh đã tải lên hoặc ảnh từ catalog đã nhập. Giá VND và tồn kho được khai báo riêng cho dự án môn học.
             </p>
             {!editing && (
+              <>
+              <h3>Giá và tồn kho</h3>
               <div className="commerce-form-grid">
                 {[
                   ['sku', 'Mã SKU'],
@@ -554,6 +565,7 @@ function SellerShop({ shop }) {
                   </label>
                 ))}
               </div>
+              </>
             )}
             <div className="commerce-actions">
               <button className="button-primary" disabled={busy}>

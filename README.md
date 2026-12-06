@@ -22,6 +22,7 @@ Chuẩn nghiệp vụ hiện hành: [REQUIREMENTS](docs/REQUIREMENTS.md), chuy�
 |---|---|
 | [REQUIREMENTS](docs/REQUIREMENTS.md) | Nguồn nghiệp vụ, tám bảng, 28 ca nghiệm thu; không tự sửa baseline |
 | [ROADMAP](docs/ROADMAP.md) | Thứ tự triển khai, trạng thái và bước tiếp theo |
+| [DEMO_GIUA_KY](docs/DEMO_GIUA_KY.md) | Tiến độ giữa kỳ, ràng buộc tám bảng, chạy demo, dàn ý slide, việc còn thiếu để deploy |
 | [OVERVIEW](docs/OVERVIEW.md), [FEATURES](docs/FEATURES.md) | Phạm vi và các luồng bắt buộc |
 | [DATABASE](docs/DATABASE.md), [SALES_DESIGN](docs/SALES_DESIGN.md) | Quan hệ, ràng buộc, thiết kế triển khai và quyền |
 | [ERD](docs/ERD.md) | Sơ đồ tham chiếu từ migrations, kèm bằng chứng PostgreSQL cô lập; không chứng minh schema đã áp dụng lên Supabase |

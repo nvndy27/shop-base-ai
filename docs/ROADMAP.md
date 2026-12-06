@@ -1,5 +1,7 @@
 # Roadmap quản lý bán hàng theo requirements CSDL
 
+**Demo giữa kỳ (05/12/2026):** luồng staff → dữ liệu nền → nhập tồn → tìm sản phẩm → đơn nháp đã chạy qua trình duyệt trên local; seed `scripts/seed-sales-demo-local.mjs`. 06/12/2026: đã deploy bản demo (web, BFF, Supabase dev); Elasticsearch hosted đã nối cho tìm kiếm sales, đồng bộ còn chạy tay. Xem [DEMO_GIUA_KY](DEMO_GIUA_KY.md).
+
 **Cập nhật 05/12/2026:** HTTP `/api/v1/sales/orders` và tab "Đơn hàng" tại `/internal/sales` đã có. Supabase **local** (đã áp 14/14 migration): runner Auth/JWT/BFF/PostgREST 53/53; trình duyệt đi luồng tạo → sửa → xác nhận → hoàn tất. Hosted chưa kiểm. C3/C4 chưa đóng cổng nghiệm thu. C5 (outbox, worker, ba index, UI tìm kiếm) đã có mã; KT23–KT25 đạt trên Supabase + Elasticsearch **local** ([TESTING](TESTING.md)), chưa kiểm hosted. Các ghi chú cũ hơn bên dưới là lịch sử.
 
 **Cập nhật CSDL 30/11/2026:** RPC đơn hàng C3/C4 và trigger/receipt đã áp dụng lên hosted Shopbase; xác minh 12/12 bảng RLS, quyền RPC và dữ liệu cũ không đổi. HTTP/UI đơn và JWT staff cho RPC mới chưa nghiệm thu. Xem [CSDL đơn hàng](SALES_ORDER_DATABASE.md) và [biên bản hosted](SALES_ORDERS_HOSTED_DEPLOYMENT.md); các trạng thái theo ngày cũ bên dưới là lịch sử.
