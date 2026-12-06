@@ -157,16 +157,12 @@ export function createSalesElasticClient(config: SalesElasticConfig = {}) {
     };
     if (body !== undefined) headers['Content-Length'] = Buffer.byteLength(body);
 
-    let ca: Buffer | undefined;
-    if (url.protocol === 'https:') {
-      if (!keyPath || !caPath) throw new Error('Missing TLS search configuration');
-      const [key, caBuf] = await Promise.all([readFile(keyPath, 'utf8'), readFile(caPath)]);
-      headers.Authorization = 'ApiKey ' + key.trim();
-      ca = caBuf;
-    } else if (keyPath) {
-      const key = await readFile(keyPath, 'utf8');
-      headers.Authorization = 'ApiKey ' + key.trim();
-    }
+    // Hosted: the key arrives as a server env value and TLS uses the system roots. Local: key and private CA files.
+    const inlineKey = config.keyFile ? undefined : process.env.ELASTIC_SALES_SEARCH_KEY;
+    const key = inlineKey || (keyPath ? await readFile(keyPath, 'utf8') : '');
+    if (url.protocol === 'https:' && !key) throw new Error('Missing TLS search configuration');
+    if (key) headers.Authorization = 'ApiKey ' + key.trim();
+    const ca = url.protocol === 'https:' && caPath ? await readFile(caPath) : undefined;
 
     const target = new URL(path, url);
     return new Promise((resolve, reject) => {

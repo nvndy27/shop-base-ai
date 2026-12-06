@@ -124,7 +124,8 @@ async function databaseRpc() {
 
 async function elastic(authorization) {
   const url = localOrHttps(process.env.ELASTIC_SALES_URL);
-  const ca = url.protocol === 'https:' ? await readFile(resolve(root, process.env.ELASTIC_CA_FILE || '')) : undefined;
+  // No CA file means a publicly trusted certificate (hosted cluster).
+  const ca = url.protocol === 'https:' && process.env.ELASTIC_CA_FILE ? await readFile(resolve(root, process.env.ELASTIC_CA_FILE)) : undefined;
   return (method, path, body) => new Promise((done, reject) => {
     const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
     const request = send(new URL(path, url), {
@@ -145,11 +146,15 @@ async function elastic(authorization) {
   });
 }
 
-const adminElastic = async () => elastic('Basic ' + Buffer.from(`elastic:${await secret('ELASTIC_ADMIN_PASSWORD_FILE')}`).toString('base64'));
+// Hosted Serverless has no `elastic` password: reload uses an API key limited to the sales-* indices.
+const adminElastic = async () => elastic(process.env.ELASTIC_ADMIN_KEY_FILE
+  ? 'ApiKey ' + await secret('ELASTIC_ADMIN_KEY_FILE')
+  : 'Basic ' + Buffer.from(`elastic:${await secret('ELASTIC_ADMIN_PASSWORD_FILE')}`).toString('base64'));
 
 async function setup() {
   const es = await adminElastic();
-  const directory = resolve(root, 'data/sales-search');
+  // SALES_SEARCH_DIR keeps hosted keys apart from the local ones and leaves the local web config alone.
+  const directory = resolve(root, process.env.SALES_SEARCH_DIR || 'data/sales-search');
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const indices = groups.map(group => `${alias(group)}*`);
   for (const [kind, privileges] of [['search', ['read']], ['worker', ['write']]]) {
@@ -161,6 +166,7 @@ async function setup() {
     await writeFile(file, response.data.encoded + '\n', { mode: 0o600 });
     await chmod(file, 0o600);
   }
+  if (process.env.SALES_SEARCH_DIR) return console.log('Created read-only search key and write-only worker key in SALES_SEARCH_DIR.');
   const webEnv = resolve(root, 'apps/web/.env.local');
   const settings = {
     ELASTIC_SALES_URL: process.env.ELASTIC_SALES_URL,
@@ -179,6 +185,10 @@ async function main(command) {
   if (command === 'status') return console.log(JSON.stringify(await rpc({ op: 'status' })));
   if (command === 'reload') {
     const definitions = JSON.parse(await readFile(resolve(root, 'apps/web/src/server/sales/indices.json'), 'utf8'));
+    // Serverless manages shards itself and rejects these two settings.
+    if (process.env.ELASTIC_SERVERLESS === 'true') {
+      for (const { settings } of Object.values(definitions)) { delete settings.number_of_shards; delete settings.number_of_replicas; }
+    }
     return console.log(JSON.stringify(await reload({ rpc, es: await adminElastic(), definitions })));
   }
   if (command !== 'sync' && command !== 'watch') throw new Error('Use: setup | reload | sync | watch | status');
