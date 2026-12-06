@@ -101,3 +101,42 @@ Khẳng định trong slide (**"Elasticsearch để tìm kiếm và xếp hạng
 ### Phần chưa kiểm chứng trong lượt này
 - Chưa chạy end-to-end `GET /api/v1/sales/search` qua Next.js BFF + Supabase GoTrue/PostgREST với JWT staff thật hoặc kiểm tra trên giao diện trình duyệt `/internal/sales`.
 - Chưa triển khai worker/outbox tự động đồng bộ realtime từ PostgreSQL sang Elasticsearch khi có mutation (hiện mới có `reindexGroup()` đồng bộ theo lô).
+
+
+---
+
+## 6. Đo lại trên dữ liệu thật (06/12/2026) — thay cho số ở mục 3 khi trình bày
+
+Script `scripts/benchmark-search.py` (lưu trong repo, chạy lại được). Môi trường: PostgreSQL 17.11 và Elasticsearch 9.5.4 (1 node, tắt bảo mật) trong Docker trên cùng một máy 12 luồng, gọi qua localhost, kết nối giữ sẵn. Dữ liệu: **7.803 tên sản phẩm Amazon thật** kèm bản dịch tiếng Việt máy; quy mô 50.000 là **nhân bản** cùng dữ liệu đó (id mới), nên phân bố từ khóa giống dữ liệu thật nhưng không phải 50.000 sản phẩm khác nhau. Mỗi ô: 10 lượt làm nóng + 60 lượt đo, lặp 3 vòng, ghi trung vị (p50) của 3 vòng. Cả ba phương án cùng trả 20 dòng đầu và tổng số kết quả. `ILIKE` không có xếp hạng.
+
+Phương án: **PG thường** = `ILIKE`; **PG chỉ mục** = `to_tsvector('simple', unaccent(...))` + GIN + `ts_rank_cd`; **ES + PG** = Elasticsearch lấy 20 ID rồi PostgreSQL đọc dòng theo ID (kiến trúc của dự án); **ES** = chỉ Elasticsearch.
+
+### 7.803 sản phẩm — p50 (ms) [khoảng p50 giữa 3 vòng]
+
+| Kiểu tìm | Số kết quả (ILIKE / PG chỉ mục / ES) | PG thường | PG chỉ mục | ES | ES + PG |
+|---|---|---:|---:|---:|---:|
+| Đúng mã sản phẩm (`B07G9GWFSM`) | 1 / 1 / 1 | 31,09 [30,16–31,29] | 0,60 [0,56–0,63] | 3,15 [2,76–5,09] | 3,83 [3,76–5,77] |
+| `tai nghe` (khớp rộng) | 122 / 129 / 130 | 30,82 [30,54–31,06] | 6,10 [5,82–6,30] | 3,31 [2,86–5,52] | 4,58 [4,31–6,28] |
+| `nồi cơm` (có dấu) | 1 / 1 / 1 | 30,63 [30,44–31,20] | 0,56 [0,56–0,62] | 2,63 [2,17–3,51] | 3,40 [2,60–4,69] |
+| `noi com` (không dấu) | 0 / 1 / 1 | 30,41 [30,06–32,08] | 0,61 [0,59–0,62] | 2,79 [2,19–3,84] | 3,52 [3,06–5,53] |
+| `kitchen` (khớp rộng) | 174 / 168 / 171 | 29,97 [29,25–30,15] | 7,60 [7,19–7,86] | 2,87 [2,84–3,95] | 3,94 [3,64–4,85] |
+| `xyzabc999` (không có) | 0 / 0 / 0 | 29,46 [29,42–29,69] | 0,51 [0,48–0,52] | 2,08 [1,96–3,05] | 1,83 [1,63–2,74] |
+
+### 50.000 sản phẩm (nhân bản) — p50 (ms) [khoảng p50 giữa 3 vòng]
+
+| Kiểu tìm | Số kết quả (ILIKE / PG chỉ mục / ES) | PG thường | PG chỉ mục | ES | ES + PG |
+|---|---|---:|---:|---:|---:|
+| Đúng mã sản phẩm (`B07G9GWFSM`) | 1 / 1 / 1 | 191,12 [187,27–192,91] | 0,52 [0,50–0,54] | 1,31 [1,20–1,77] | 1,96 [1,71–2,35] |
+| `tai nghe` (khớp rộng) | 850 / 893 / 900 | 192,52 [192,06–193,16] | 33,86 [33,77–34,70] | 2,53 [1,82–2,89] | 3,57 [2,61–3,66] |
+| `nồi cơm` (có dấu) | 6 / 6 / 6 | 195,80 [195,52–196,97] | 0,74 [0,72–0,77] | 1,52 [1,42–2,09] | 2,72 [2,00–3,47] |
+| `noi com` (không dấu) | 0 / 6 / 6 | 192,78 [191,66–193,00] | 0,75 [0,75–0,78] | 1,57 [1,43–1,94] | 2,62 [2,12–3,18] |
+| `kitchen` (khớp rộng) | 1045 / 1009 / 1027 | 187,13 [186,31–187,32] | 38,94 [38,87–39,44] | 2,01 [1,97–2,34] | 3,04 [2,86–3,17] |
+| `xyzabc999` (không có) | 0 / 0 / 0 | 186,96 [186,79–187,37] | 0,45 [0,43–0,48] | 1,15 [1,07–1,38] | 1,33 [1,30–1,44] |
+
+Kết luận trung thực:
+- `ILIKE` chậm nhất (~30 ms ở 7.803, ~190 ms ở 50.000) và **không tìm được tiếng Việt không dấu** (`noi com` → 0 kết quả, trong khi các phương án còn lại tìm ra).
+- Khớp rộng cần xếp hạng (`tai nghe`, `kitchen`): ES + PG ~3–4,6 ms; PG chỉ mục 6,1–7,6 ms ở 7.803 (hơn 1,3–1,9 lần) và 33,9–38,9 ms ở 50.000 (hơn ~9,5–13 lần).
+- Mã hoặc cụm hẹp: PG chỉ mục nhanh hơn (0,5–0,8 ms so với 1,3–3,8 ms) vì không phải gọi thêm Elasticsearch.
+- Số kết quả lệch nhau nhẹ giữa các phương án (ví dụ `tai nghe`: 122 / 129 / 130) do cách tách từ khác nhau, không phải lỗi.
+
+Giới hạn: một máy, localhost, không qua mạng nên **không áp dụng cho Elastic Cloud trên web demo**; 50.000 là nhân bản; chưa đo tải đồng thời (mục 3.3 cũ chưa đo lại); tên tiếng Việt là dịch máy. Cách chạy: tạo database `bench` và Elasticsearch không bảo mật, cài `psycopg[binary]` trong venv tạm, rồi `python scripts/benchmark-search.py > result.json`.
