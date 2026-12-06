@@ -41,13 +41,15 @@ async function loadCatalog(repository: CatalogRepository): Promise<Product[]> {
   }
 }
 
-function scoreProduct(product: Product, terms: string[]) {
-  const title = normalize(product.title);
+function scoreProduct(product: Product, terms: string[], translated = '') {
+  // Vietnamese UI: the translated title is searched too, so Vietnamese keywords find English-titled products.
+  const title = normalize(`${product.title} ${translated}`);
   const category = normalize(product.category_name_vi);
   const description = normalize(product.description);
   const features = normalize(product.features.join(' '));
   if (!terms.every(term => `${title} ${category} ${description} ${features}`.includes(term))) return null;
-  return terms.reduce((score, term) => score + (title.includes(term) ? 5 : 0) + (category.includes(term) ? 3 : 0)
+  // A whole-phrase hit in the title outranks scattered word hits ("tai nghe" vs "re-tai-l ... nghe").
+  return (terms.length > 1 && title.includes(terms.join(' ')) ? 20 : 0) + terms.reduce((score, term) => score + (title.includes(term) ? 5 : 0) + (category.includes(term) ? 3 : 0)
     + (description.includes(term) ? 1 : 0) + (features.includes(term) ? 1 : 0), 0);
 }
 
@@ -57,15 +59,19 @@ function comparePrice(a: Product, b: Product, direction: 1 | -1) {
   return direction * (a.price_usd - b.price_usd) || a.id.localeCompare(b.id);
 }
 
-export function createCatalogFallbackSearch(repository: () => CatalogRepository): SearchAdapter {
+type TitleReader = () => Promise<Map<string, { original: string; vi: string }>>;
+
+export function createCatalogFallbackSearch(repository: () => CatalogRepository, titles?: TitleReader): SearchAdapter {
   return {
     async search(query: CatalogQuery, suggest: boolean): Promise<SearchResult> {
       const products = await loadCatalog(repository());
       const terms = normalize(query.q).trim().split(/\s+/).filter(Boolean);
+      const translations = query.language === 'vi' && titles ? await titles() : null;
       const matches = products
         .filter(product => !query.category || product.category === query.category)
         .flatMap(product => {
-          const score = terms.length ? scoreProduct(product, terms) : 0;
+          const translated = translations?.get(product.id);
+          const score = terms.length ? scoreProduct(product, terms, translated?.original === product.title ? translated.vi : '') : 0;
           return score === null ? [] : [{ product, score }];
         });
       matches.sort((a, b) => {

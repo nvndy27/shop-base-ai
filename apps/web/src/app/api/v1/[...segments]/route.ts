@@ -5,7 +5,7 @@ import { authenticate } from "../../../../server/adapters/supabase";
 import { readConfig } from "../../../../server/env";
 import { createHandler } from "../../../../server/http";
 import { createCatalogHandler, isCatalogPath } from "../../../../server/catalog/http";
-import { catalogPresentation, presentProducts } from '../../../../server/catalog/presentation';
+import { catalogPresentation, presentProducts, readTitles } from '../../../../server/catalog/presentation';
 import { catalogRepository } from "../../../../server/catalog/supabase";
 import { elasticsearch } from "../../../../server/catalog/elasticsearch";
 import { createCatalogFallbackSearch } from '../../../../server/catalog/fallback';
@@ -21,10 +21,15 @@ import { randomUUID } from 'node:crypto';
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const identity = createHandler({ authenticate, appOrigin: () => readConfig().APP_ORIGIN });
-const catalogFallbackSearch = createCatalogFallbackSearch(catalogRepository);
+const catalogFallbackSearch = createCatalogFallbackSearch(catalogRepository, readTitles);
 const catalogSearch = {
   async search(query: Parameters<typeof elasticsearch.search>[0], suggest: boolean) {
-    try { return await elasticsearch.search(query, suggest); }
+    try {
+      const result = await elasticsearch.search(query, suggest);
+      // The index only holds English titles: an empty Vietnamese search is retried against the translated titles.
+      if (result.total === 0 && query.language === 'vi' && query.q) return catalogFallbackSearch.search(query, suggest);
+      return result;
+    }
     catch { return catalogFallbackSearch.search(query, suggest); }
   },
 };
