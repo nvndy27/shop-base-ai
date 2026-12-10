@@ -293,6 +293,36 @@ async function markFixtureInactive(managerToken) {
   }
 }
 
+async function verifyInputRules({ manager, sales }) {
+  const expect = (name, r, status, code) => check(name,
+    r.response.status === status && (!code || r.data?.error?.code === code),
+    `HTTP ${r.response.status} ${r.data?.error?.code ?? ""}`);
+  for (const bad of ["BAD CODE", "BAD/CODE", "X".repeat(21)]) {
+    expect(`KT02 rejects category code ${JSON.stringify(bad)}`, await bff("categories", {
+      method: "POST", token: manager.token, body: { code: bad, name: "Invalid code" } }), 422, "VALIDATION_ERROR");
+  }
+  const digits = String(Math.floor(Math.random() * 90000000) + 10000000);
+  const body = { code: `KP${tag}`, full_name: "Phone Fixture", phone: `09${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`, email: "", address: "Local test fixture" };
+  const first = await bff("customers", { method: "POST", token: sales.token, body });
+  check("KT03 local-format phone is stored as +84", first.response.status === 201 && first.data?.phone === `+849${digits}`, `HTTP ${first.response.status}`);
+  const create = (patch) => bff("customers", { method: "POST", token: sales.token, body: { ...body, code: `KT${tag}`, ...patch } });
+  expect("KT03 same phone in +84 format is a duplicate", await create({ phone: `+84 9${digits.slice(0, 2)}-${digits.slice(2, 5)}-${digits.slice(5)}` }), 409, "DUPLICATE");
+  const kept = await bff(`customers/${first.data.id}`, { method: "PUT", token: sales.token, body });
+  check("KT03 update keeping own phone succeeds", kept.response.ok && kept.data?.phone === first.data.phone, `HTTP ${kept.response.status}`);
+  for (const [label, phone] of [["letters", "09123abc78"], ["too short", "091234567"], ["foreign country code", "+85912345678"]]) {
+    expect(`KT04 rejects phone with ${label}`, await create({ phone }), 422, "VALIDATION_ERROR");
+  }
+  expect("KT05 rejects blank name", await create({ full_name: "   " }), 422, "VALIDATION_ERROR");
+  expect("KT05 rejects malformed email", await create({ email: "not-an-email" }), 422, "VALIDATION_ERROR");
+  // Reuses the code of every rejected request above, so success also proves none of them was saved.
+  const valid = await create({ phone: `+848${digits}`, full_name: "  Nguye\u0302\u0303n   Va\u0306n  A ", email: "" });
+  check("KT05 stores NFC name with single spaces and NULL email",
+    valid.response.status === 201 && valid.data?.full_name === "Nguyễn Văn A" && valid.data?.email === null,
+    `HTTP ${valid.response.status}`);
+  expect("KT03 cleanup deletes the phone fixture", await bff(`customers/${first.data.id}`, { method: "DELETE", token: manager.token }), 200);
+  expect("KT05 cleanup deletes the extra customer", await bff(`customers/${valid.data.id}`, { method: "DELETE", token: manager.token }), 200);
+}
+
 async function verifyOrders({ manager, sales, warehouse, unstaffed }) {
   const stock = async () => (await bff(`inventory?warehouse_id=${fixture.warehouseId}&product_id=${fixture.productId}`, { token: manager.token })).data?.items?.[0]?.quantity;
   await bff("inventory/movements", { method: "POST", token: warehouse.token, body: {
@@ -385,6 +415,11 @@ async function main() {
   check("Sales role creates customer through BFF → PostgREST", customer.response.status === 201 && typeof customer.data?.id === "string",
     `HTTP ${customer.response.status}`);
   fixture.customerId = customer.data.id;
+
+  for (const table of ["categories", "products", "customers", "warehouses"]) {
+    const page = await bff(`${table}?page=1&page_size=1`, { token: manager.token });
+    check(`List ${table} returns total for paging`, page.response.ok && Number.isInteger(page.data?.total) && page.data.total >= 1, `total=${page.data?.total}`);
+  }
 
   const salesWrite = await bff("categories", {
     method: "POST", token: sales.token,
@@ -541,6 +576,7 @@ async function main() {
       afterFault.data?.items?.[0]?.quantity === 0,
     `quantity before=${beforeFault.data?.items?.[0]?.quantity ?? "missing"}, after=${afterFault.data?.items?.[0]?.quantity ?? "missing"}`);
 
+  await verifyInputRules({ manager, sales });
   await verifyOrders({ manager, sales, warehouse, unstaffed });
 
   console.log(`RESULT ${results.length}/${results.length} local Auth/JWT/PostgREST checks passed.`);

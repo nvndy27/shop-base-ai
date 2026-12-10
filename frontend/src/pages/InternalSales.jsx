@@ -67,6 +67,7 @@ export default function InternalSales() {
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
   const [categories, setCategories] = useState([]);
   const [categoryPage, setCategoryPage] = useState(1);
   const [categoryTotal, setCategoryTotal] = useState(0);
@@ -94,6 +95,7 @@ export default function InternalSales() {
         if (!current) return;
         if (result.status === 'error') { setLoadFailed(true); setError(result.message); return; }
         setRows(result.values[0].items);
+        setTotal(result.values[0].total ?? null);
       })
       .finally(() => { if (current) setLoading(false); });
     if (resource === 'products') {
@@ -280,7 +282,7 @@ export default function InternalSales() {
         <div className="internal-sales__pagination">
           <button type="button" disabled={page <= 1 || loading} onClick={() => setPage(value => value - 1)}>Trang trước</button>
           <span>Trang {page}</span>
-          <button type="button" disabled={loading || rows.length < 20} onClick={() => setPage(value => value + 1)}>Trang sau</button>
+          <button type="button" disabled={loading || (total === null ? rows.length < 20 : page * 20 >= total)} onClick={() => setPage(value => value + 1)}>Trang sau</button>
         </div>
       </section>
     </div>}
@@ -325,7 +327,7 @@ function InventoryPanel({ onError, onNotice }) {
     for (const [key,value] of Object.entries(filters)) {
       if (!value) continue;
       if (key === 'from' || key === 'to') {
-        const date = new Date(`${value}T${key === 'from' ? '00:00:00.000' : '23:59:59.999'}Z`).toISOString();
+        const date = new Date(`${value}T${key === 'from' ? '00:00:00.000' : '23:59:59.999'}`).toISOString();
         movementParams.set(key, date);
       } else {
         inventoryParams.set(key, value);

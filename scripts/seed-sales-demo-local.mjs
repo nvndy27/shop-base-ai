@@ -8,6 +8,9 @@ import { resolve } from 'node:path';
 
 const root = resolve(import.meta.dirname, '..');
 const bff = 'http://127.0.0.1:3000/api/v1/sales';
+const podman = spawnSync('podman', ['info', '--format', '{{.Host.RemoteSocket.Path}}'], { encoding: 'utf8' });
+const runtime = podman.status === 0 ? 'podman' : 'docker';
+if (runtime === 'podman') process.env.DOCKER_HOST ??= `unix://${podman.stdout.trim()}`;
 const run = (command, args) => {
   const result = spawnSync(command, args, { cwd: root, encoding: 'utf8', timeout: 120000 });
   if (result.status !== 0) throw new Error(`${command} thất bại. Supabase local đã chạy chưa?`);
@@ -22,14 +25,18 @@ const saved = await readFile(credentialFile, 'utf8').then(JSON.parse, () => null
 const staff = saved ?? { email: 'demo-staff@example.invalid', password: `Demo-${randomBytes(9).toString('base64url')}` };
 const authHeaders = { apikey: status.PUBLISHABLE_KEY, 'content-type': 'application/json' };
 const auth = path => fetch(`${status.API_URL}/auth/v1/${path}`, { method: 'POST', headers: authHeaders, body: JSON.stringify(staff) }).then(r => r.json());
-if (!saved) await auth('signup');
-const session = await auth('token?grant_type=password');
+let session = await auth('token?grant_type=password');
+// A saved credential file can outlive the account (database reset), so sign up whenever login fails.
+if (!session.access_token) {
+  await auth('signup');
+  session = await auth('token?grant_type=password');
+}
 assert.ok(session.access_token, `Không đăng nhập được ${staff.email}; nếu mất ${credentialFile} hãy xóa tài khoản demo trên local rồi chạy lại.`);
 await mkdir(resolve(root, 'data/local-dev'), { recursive: true });
 await writeFile(credentialFile, `${JSON.stringify(staff, null, 2)}\n`, { mode: 0o600 });
 assert.match(session.user.id, /^[0-9a-f-]{36}$/);
 // Staff rights come from the database owner, never from the API or user metadata.
-run('docker', ['exec', 'supabase_db_shop-base-ai-local', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc',
+run(runtime, ['exec', 'supabase_db_shop-base-ai-local', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1', '-qc',
   `insert into sales.staff(user_id,role) values ('${session.user.id}','manager') on conflict (user_id) do nothing`]);
 
 async function api(path, method = 'GET', body) {
