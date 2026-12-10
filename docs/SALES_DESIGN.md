@@ -3,7 +3,7 @@
 **Cập nhật CSDL 30/11/2026:** RPC đơn hàng C3/C4 và trigger/receipt đã áp dụng lên hosted Shopbase; xác minh 12/12 bảng RLS, quyền RPC và dữ liệu cũ không đổi. HTTP/UI đơn và JWT staff cho RPC mới chưa nghiệm thu. Xem [CSDL đơn hàng](SALES_ORDER_DATABASE.md) và [biên bản hosted](SALES_ORDERS_HOSTED_DEPLOYMENT.md); các trạng thái theo ngày cũ bên dưới là lịch sử.
 
 
-Trạng thái cập nhật 16/11/2026: C0 có thiết kế kỹ thuật; C1 có API/UI; C2 có migration/RPC/API/UI. PostgreSQL 17.11 cô lập đã kiểm migration, unique race, cạnh tranh tồn, idempotency và grants; PGlite fault injection kiểm rollback. C1/C2 vẫn chờ nghiệm thu Auth/JWT/PostgREST thật trên Supabase dev. Xem [TESTING](TESTING.md). REQUIREMENTS là nguồn nghiệp vụ, không thay đổi. Những trần số và quyền dưới đây là lựa chọn triển khai. C3–C5 chưa triển khai.
+Trạng thái cập nhật 10/12/2026: C1–C5 có mã; C1/C2 và một phần ca đơn đã kiểm Auth/JWT/PostgREST trên Supabase local, chưa nghiệm thu hosted. Xem [ROADMAP](ROADMAP.md) và [TESTING](TESTING.md). REQUIREMENTS là nguồn nghiệp vụ, không thay đổi. Những trần số và quyền dưới đây là lựa chọn triển khai.
 
 ## Đối chiếu và tái sử dụng
 
@@ -57,4 +57,4 @@ Cập nhật D041 ngày 08/11/2026 theo nhiệm vụ đồng bộ tài liệu/qu
 
 Không tự chạy migration trên DB marketplace đã có history chưa đồng bộ. Với dev riêng được phép, review/apply migration bổ sung bằng quy trình migration hiện có sau khi kiểm history. DBA cấp staff bằng SQL với UUID tài khoản dev đã xác minh: `INSERT INTO sales.staff(user_id,role) VALUES (<uuid-dev>, 'manager');` (thay placeholder bằng SQL parameter/literal UUID hợp lệ; không dùng metadata). Không cấp tài khoản production từ test. Cấu hình SUPABASE_URL/SUPABASE_PUBLISHABLE_KEY/APP_ORIGIN tại môi trường backend theo README; không cần service-role key.
 
-Unique race C1 và concurrency/idempotency/rollback/grants C2 đã có bằng chứng PostgreSQL raw; xem [TESTING](TESTING.md). Còn thiếu Auth/JWT/PostgREST thật cho manager/sales/warehouse, anon/không staff/inactive và direct DML. Chạy trên Supabase dev biệt lập sau khi rà migration history; không reset hoặc sửa dữ liệu thật. C3/C4 tiếp tục phần đơn, KT06 và phần còn lại của KT21–22.
+Unique race C1 và concurrency/idempotency/rollback/grants C2 đã có bằng chứng PostgreSQL raw; Auth/JWT/PostgREST cho manager/sales/warehouse, anon/không staff/inactive và direct DML đã kiểm trên Supabase local; xem [TESTING](TESTING.md). Còn nghiệm thu hosted dev sau khi rà migration history; không reset hoặc sửa dữ liệu thật.

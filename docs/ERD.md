@@ -7,7 +7,7 @@ Dữ liệu sales mới nhất 29/11/2026: **7.803 sản phẩm** có liên kế
 
 Cập nhật hosted 29/11/2026: project **shopbase** (`rbhqkpjvbnuhhfhwrhdo`) đã có đủ tám bảng nghiệp vụ `sales` + `staff` và hai RPC C1/C2, được SELECT xác minh trực tiếp. Chưa hoàn tất luồng đơn C3/C4, Elasticsearch sales C5 hoặc nghiệm thu hosted. Xem [biên bản triển khai](SALES_HOSTED_DEPLOYMENT.md). Các trạng thái kiểm thử cũ bên dưới giữ bối cảnh theo ngày.
 
-Sơ đồ này được dựng từ SQL migrations trong repository và đối chiếu với `REQUIREMENTS.md`, `DATABASE.md`, `SALES_DESIGN.md`. Toàn bộ migration chain đã được áp dụng lên PostgreSQL 17.11 cô lập để kiểm cấu trúc và C2; môi trường hiện tại chưa có kết nối Supabase Auth/PostgREST để xác minh trạng thái triển khai trên ứng dụng.
+Sơ đồ này được dựng từ SQL migrations trong repository và đối chiếu với `REQUIREMENTS.md`, `DATABASE.md`, `SALES_DESIGN.md`. Toàn bộ migration chain đã được áp dụng lên PostgreSQL 17.11 cô lập để kiểm cấu trúc và C2; Auth/PostgREST đã kiểm trên Supabase local (xem [TESTING](TESTING.md)); trạng thái hosted theo các biên bản triển khai.
 
 ## Sales — các migration trong repository
 
@@ -147,8 +147,9 @@ Kiểm tra PostgreSQL raw chạy trên DB local cô lập và không ghi migrati
 
 ## Bổ sung C3/C4 trong repository — 30/11/2026
 
-Tám bảng nghiệp vụ giữ nguyên. Schema sales sau toàn bộ migration có **12 bảng**:
-8 nghiệp vụ, staff, catalog_import_batches, product_catalog_sources và order_requests.
+Tám bảng nghiệp vụ giữ nguyên. Schema sales sau toàn bộ migration có **14 bảng** (đối chiếu DB local 10/12/2026):
+8 nghiệp vụ, staff, catalog_import_batches, product_catalog_sources, order_requests,
+search_outbox và search_state (hai bảng sau phục vụ đồng bộ tìm kiếm C5).
 Bảng thống kê 9 bảng ở trên mô tả mốc ba migration cũ.
 
 `order_requests(request_key UUID PK, actor_id UUID FK auth.users RESTRICT, input JSONB,

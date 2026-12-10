@@ -22,22 +22,22 @@ Screenshot/build không chứng minh nghiệp vụ/quyền. Không dùng service
 | Ca | Phạm vi kiểm | Bằng chứng có / phần chưa kiểm |
 |---|---|---|
 | KT01 | Chuẩn hóa SKU/mã và trùng | C1 PGlite và PostgreSQL raw unique race; Auth/BFF/PostgREST local thật đã kiểm quyền và tạo danh mục |
-| KT02 | Mã sai và trùng đồng thời | Validation cục bộ; hai connection PostgreSQL đã thử race code/SKU/phone, mỗi cặp chỉ có một row; runner local kiểm BFF/PostgREST với JWT thật |
-| KT03 | Phone hai dạng và sửa giữ phone | C1 PGlite; PostgreSQL race xác nhận hai phone tương đương chuẩn hóa chỉ tạo một row; runner Auth thật tạo khách hợp lệ, chưa lặp riêng ca sửa phone |
-| KT04 | Phone không hợp lệ | C1 PGlite có; chưa gọi riêng DTO phone sai qua local BFF |
-| KT05 | Tên/NFC/email/null | C1 PGlite có; runner local tạo DTO khách qua Auth/BFF/PostgREST thật nhưng không lặp toàn bộ ca NFC/email |
-| KT06 | Lượng/giá sai, không lưu một phần | Giá C1 và quantity/total DB đơn đã kiểm PGlite; lỗi đơn không lưu một phần; còn HTTP/JWT/UI đơn |
-| KT07–KT08 | Nháp không trừ kho, dòng trùng, ít nhất một dòng | DB/RPC và PGlite đã kiểm; còn HTTP/UI/JWT của C3 |
-| KT09–KT15 | Xác nhận đúng kho, thiếu dòng rollback, retry/hủy/hoàn tất/khóa đơn | DB/RPC đã kiểm PGlite và PostgreSQL nhiều connection; còn HTTP/UI/JWT của C4 |
-| KT16–KT17 | Snapshot, chủ động lấy giá, tổng chính xác | DB/RPC snapshot/refresh/tổng có PGlite; còn HTTP/UI/JWT |
+| KT02 | Mã sai và trùng đồng thời | Hai connection PostgreSQL đã thử race code/SKU/phone, mỗi cặp chỉ có một row; 10/12/2026 mã sai bị từ chối 422 qua BFF local |
+| KT03 | Phone hai dạng và sửa giữ phone | C1 PGlite; PostgreSQL race; 10/12/2026 qua BFF local: số dạng 0xxx trùng bị 409, sửa giữ số cũ đạt |
+| KT04 | Phone không hợp lệ | C1 PGlite; 10/12/2026 qua BFF local: chữ cái, thiếu số, mã nước khác đều 422 và không lưu |
+| KT05 | Tên/NFC/email/null | C1 PGlite; 10/12/2026 qua BFF local: tên rỗng/email sai 422; tên được chuẩn NFC và gộp khoảng trắng, email trống lưu NULL |
+| KT06 | Lượng/giá sai, không lưu một phần | Giá C1 và quantity/total DB đơn đã kiểm PGlite; lỗi đơn không lưu một phần; HTTP/JWT local có kiểm một phần ca đơn; chưa chạy đủ ca trên HTTP/UI |
+| KT07–KT08 | Nháp không trừ kho, dòng trùng, ít nhất một dòng | DB/RPC và PGlite đã kiểm; HTTP/UI/JWT đã có, chưa chạy đủ ca qua đó (C3) |
+| KT09–KT15 | Xác nhận đúng kho, thiếu dòng rollback, retry/hủy/hoàn tất/khóa đơn | DB/RPC đã kiểm PGlite và PostgreSQL nhiều connection; HTTP/UI/JWT đã có, chưa chạy đủ ca qua đó (C4) |
+| KT16–KT17 | Snapshot, chủ động lấy giá, tổng chính xác | DB/RPC snapshot/refresh/tổng có PGlite; HTTP/UI/JWT đã có, chưa chạy đủ ca qua đó |
 | KT18–KT19 | Bán đồng thời và lỗi giữa bước | PostgreSQL 17.11 cô lập đã kiểm tranh tồn và fault injection C4; xem bằng chứng 30/11 bên dưới |
 | KT20 | Nhập/xuất/điều chỉnh/retry/ledger bất biến | C2 integration và PostgreSQL concurrency; local Supabase Auth/JWT/PostgREST kiểm IN/OUT, replay, conflict, stock âm, quyền role và ledger |
 | KT21 | FK, xóa nháp/inventory/lịch sử | C1 FK category→product; C2 kiểm bỏ phân bổ khi tồn=0/no ledger và chặn khi có history; đơn DRAFT thuộc C3 |
 | KT22 | Inactive, ngừng kho có điều kiện | C2 guard/race ngừng kho đã kiểm PostgreSQL; local JWT thật xác nhận staff inactive bị từ chối; confirm/completion thuộc C4 |
-| KT23–KT25 | Search/phân trang, ES lỗi, khôi phục hai lần | C5 chưa triển khai/nghiệm thu |
-| KT26 | Snapshot người nhận/đổi khách | DB/RPC và PGlite đã kiểm; còn HTTP/UI/JWT của C3 |
+| KT23–KT25 | Search/phân trang, ES lỗi, khôi phục hai lần | C5 đạt trên local 05/12/2026 (xem đầu file); chưa nghiệm thu hosted |
+| KT26 | Snapshot người nhận/đổi khách | DB/RPC và PGlite đã kiểm; HTTP/UI/JWT đã có, chưa chạy đủ ca qua đó (C3) |
 | KT27 | Rollback thao tác kho | PGlite và fault injection PostgreSQL 17.11 thật qua BFF/PostgREST: lỗi insert ledger trả 409, quantity trước/sau bằng 0 |
-| KT28 | Xuất thủ công cạnh tranh confirm và key khác nội dung | PostgreSQL cô lập đã kiểm OUT/confirm hai thứ tự và key khác nội dung; còn JWT/BFF/UI |
+| KT28 | Xuất thủ công cạnh tranh confirm và key khác nội dung | PostgreSQL cô lập đã kiểm OUT/confirm hai thứ tự và key khác nội dung; chưa kiểm ca này qua JWT/BFF/UI |
 
 Không đánh dấu ca đạt toàn bộ khi mới có phần nền. C6 phải chạy **riêng từng ca KT01–KT28** theo nguồn, không chỉ báo nhóm ở bảng này.
 
@@ -115,6 +115,12 @@ Với JWT thực của tài khoản mới, `GET /api/v1/me` trả `200` và đú
 | `node scripts/verify-sales-supabase-local.mjs` | Auth/JWT/BFF/PostgREST/RLS/rollback thật trên local | Exit 0; 38/38 kiểm tra; GoTrue 2.197.0, PostgREST 16.5, PostgreSQL 17.11; xem mục Supabase local ở trên |
 
 `pnpm check` và frontend build là kiểm tra workspace. Runner Supabase kiểm Auth/JWT/PostgREST và BFF thật trên loopback; chưa kiểm endpoint hosted hoặc UI bằng trình duyệt.
+
+## Chạy lại Supabase local — 10/12/2026
+
+Lệnh `node scripts/verify-sales-supabase-local.mjs`, Supabase local trên Podman, dữ liệu giả. **Expected:** mọi ca đạt. **Actual:** lượt đầu 50 ca đạt rồi `503` ở đơn hàng vì volume local mới có 11/15 migration; sau `supabase migration up --local` (áp 4 migration còn thiếu) đạt, gồm các ca mới KT02–KT05 qua BFF.
+
+Cùng ngày, một phiên kiểm tra độc lập chạy lại runner và bấm thử `/internal/sales` (CRUD bốn nhóm, kho, lịch sử). Phát hiện và đã sửa: lỗi nhập không nêu trường, lọc ngày kho theo UTC, nút trang sau ở đúng 20 dòng, lỗi mạng tiếng Anh, script seed trên Podman, thiếu index `orders(placed_at,id)`, danh sách bốn nhóm không trả `total`. Sau sửa, runner đạt **71/71**. Chưa kiểm hosted.
 
 ## Cổng nghiệm thu tích hợp C1/C2 còn lại
 
