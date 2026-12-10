@@ -1,5 +1,7 @@
 # Triển khai sales lên Shopbase — 29/11/2026
 
+**Cập nhật 30/11/2026:** đã áp dụng CSDL đơn hàng C3/C4, schema sales có 12 bảng RLS. Xem [biên bản đơn hàng hosted](SALES_ORDERS_HOSTED_DEPLOYMENT.md). Các số lượng và trạng thái bên dưới mô tả lần áp dụng 29/11.
+
 Cập nhật dữ liệu 29/11/2026: đã nhập 100 sản phẩm catalog vào sales (5 danh mục), liên kết nguồn, giá VND mẫu đồ án, 1 kho và 100 tồn bằng 0. Xem [biên bản áp dụng sản phẩm](SALES_CATALOG_IMPORT.md). Chưa cấp staff hoặc hoàn tất đơn/Elasticsearch sales.
 
 Project: **shopbase**, ref `rbhqkpjvbnuhhfhwrhdo`, nhánh `main` (Dashboard gắn nhãn PRODUCTION). Chủ dự án yêu cầu sửa đúng CSDL này theo đồ án môn CSDL. Supabase connector hiện không có quyền project này; thực hiện bằng SQL Editor trong phiên Dashboard đã đăng nhập, rồi xác minh trực tiếp bằng SELECT. Không sử dụng project khác của connector.

@@ -1,6 +1,6 @@
 # Thiết kế giao diện bán hàng nội bộ
 
-Nguồn nghiệp vụ: [REQUIREMENTS](REQUIREMENTS.md); API thực có: [API](API.md). **UI sales `/internal/*` chưa triển khai**; tài liệu này là định hướng cần làm theo từng mốc. Bản marketplace cũ: [DESIGN-marketplace-baseline](DESIGN-marketplace-baseline.md). [Tham chiếu gốc](reference/DESIGN-claude.md) chỉ là phong cách, không sao chép logo/brand Claude.
+Nguồn nghiệp vụ: [REQUIREMENTS](REQUIREMENTS.md); API thực có: [API](API.md). UI sales đang chạy tại một route `/internal/sales` (cập nhật 05/12/2026): thanh bên tối chia "Dữ liệu nền" và "Vận hành", trạng thái đơn dạng nhãn chữ, tổng đơn cỡ lớn. Bản marketplace cũ: [DESIGN-marketplace-baseline](DESIGN-marketplace-baseline.md). [Tham chiếu gốc](reference/DESIGN-claude.md) chỉ là phong cách, không sao chép logo/brand Claude.
 
 ## Nguyên tắc
 
@@ -41,4 +41,4 @@ Sidebar/top navigation thích ứng mobile; bảng có phân trang, thao tác r�
 
 Label/focus visible, thứ tự bàn phím hợp lý, modal trap/return focus và Escape, control khoảng 44px, thông báo lỗi/thành công qua live region. Kiểm zoom 200%, reduced-motion, viewport 360/768/1280 và theme hiện có. Không tự thêm dữ liệu “đã giao/đã xác minh” hoặc fixture vào luồng thật.
 
-Đây là UI kế hoạch; backend C1 mới có bốn nhóm, các phần còn lại phải chờ API tương ứng. Screenshot không thay nghiệm thu transaction/quyền/KT ở [TESTING](TESTING.md).
+Bảng đường dẫn ở trên là kế hoạch tách route; chưa tách. Screenshot không thay nghiệm thu transaction/quyền/KT ở [TESTING](TESTING.md).

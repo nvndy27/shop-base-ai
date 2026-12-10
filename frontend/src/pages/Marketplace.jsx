@@ -18,7 +18,7 @@ export default function Marketplace(){const location=useLocation(),[params,setPa
       <CatalogSelect id="shop-sort" label="Sắp xếp" value={sort} options={[{value:'relevance',label:'Phù hợp'},{value:'price_asc',label:'Giá tăng dần'},{value:'price_desc',label:'Giá giảm dần'}]} onChange={value=>change({sort:value})}/><span className="catalog-result-count" role="status">{state.loading?'Đang tải...':state.total!=null?`${state.total} sản phẩm`:''}</span></div>
     {state.error&&<div className="commerce-message" role="alert"><p>{state.error}</p><button className="button-outline" onClick={()=>setRetry(v=>v+1)}>Thử lại</button></div>}
     <div className="product-grid grid grid-4-cols">{state.items.map(p=><ProductCard key={p.id} product={p} returnTo={{pathname:'/marketplace',search:location.search}}/>)}</div>
-    {!state.loading&&!state.error&&!state.items.length&&<p>Chưa có sản phẩm phù hợp từ các shop.</p>}
+    {!state.loading&&!state.error&&!state.items.length&&<p>Chưa có sản phẩm do shop đăng. Sản phẩm demo từ dataset nằm ở <Link to="/">Trang chủ</Link>.</p>}
     {!state.error&&state.total>24&&<nav className="catalog-pagination" aria-label="Phân trang sản phẩm"><button disabled={page<=1||state.loading} onClick={()=>change({page:page-1})}>Trang trước</button><span>Trang {page}</span><button disabled={page*24>=state.total||state.loading} onClick={()=>change({page:page+1})}>Trang sau</button></nav>}
   </div>;
 }

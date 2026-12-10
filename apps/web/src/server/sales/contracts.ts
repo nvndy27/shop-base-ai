@@ -31,3 +31,41 @@ export const movementFilter = movementRange.refine(
  value=>!value.from||!value.to||Date.parse(value.from)<=Date.parse(value.to),
  {path:['to'],message:'Invalid time range'}
 );
+export const searchGroup = z.enum(['products','customers','orders']);
+export type SearchGroup = z.infer<typeof searchGroup>;
+export const orderStatus = z.enum(['DRAFT','CONFIRMED','COMPLETED','CANCELLED']);
+const orderItems = z.array(z.strictObject({product_id:z.uuid(),quantity})).min(1).max(1000)
+ .refine(items => new Set(items.map(item => item.product_id.toLowerCase())).size === items.length, {message:'Duplicate product'});
+const orderFields = {
+ customer_id:z.uuid(),warehouse_id:z.uuid(),items:orderItems,
+ recipient:z.strictObject({name:text(150),phone,address:text(300)}).optional(),
+ note:z.string().transform(v=>v.normalize('NFC').trim()||null).pipe(z.string().max(500).nullable()).nullable().optional(),
+};
+export const orderCreate = z.strictObject({request_key:z.uuid(),code:code(30),...orderFields});
+export const orderUpdate = z.strictObject({
+ request_key:z.uuid(),...orderFields,customer_id:orderFields.customer_id.optional(),
+ warehouse_id:orderFields.warehouse_id.optional(),items:orderItems.optional(),
+});
+export const orderCommand = z.strictObject({request_key:z.uuid()});
+export const orderFilter = pagination.extend({
+ customer_id:z.uuid().optional(),status:orderStatus.optional(),code:code(30).optional(),
+ from:z.iso.datetime({offset:true}).optional(),to:z.iso.datetime({offset:true}).optional(),
+}).refine(v=>!v.from||!v.to||Date.parse(v.from)<=Date.parse(v.to),{path:['to'],message:'Invalid time range'});
+export const searchQuery = pagination.extend({
+ group: searchGroup,
+ q: z.string().transform(v=>v.normalize('NFC').trim().replace(/\s+/gu,' ')).pipe(z.string().max(120)).optional(),
+ is_active: z.enum(['true','false']).transform(v=>v==='true').optional(),
+ status: orderStatus.optional(),
+ category_id: z.uuid().optional(),
+ warehouse_id: z.uuid().optional(),
+// Elasticsearch rejects from+size beyond its result window.
+}).refine(v=>v.page*v.page_size<=10000,{path:['page'],message:'Result window exceeded'});
+export type SalesSearchQuery = z.infer<typeof searchQuery>;
+export function normalizeSearchCode(value: string): string | null {
+ const candidate = value.trim().toUpperCase();
+ return /^[A-Z0-9][A-Z0-9_-]*$/.test(candidate) ? candidate : null;
+}
+export function normalizeSearchPhone(value: string): string | null {
+ const parsed = phone.safeParse(value.trim());
+ return parsed.success ? parsed.data : null;
+}

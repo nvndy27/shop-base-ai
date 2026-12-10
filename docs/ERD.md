@@ -1,10 +1,13 @@
 # Sơ đồ cơ sở dữ liệu
 
+**Cập nhật CSDL 30/11/2026:** RPC đơn hàng C3/C4 và trigger/receipt đã áp dụng lên hosted Shopbase; xác minh 12/12 bảng RLS, quyền RPC và dữ liệu cũ không đổi. HTTP/UI đơn và JWT staff cho RPC mới chưa nghiệm thu. Xem [CSDL đơn hàng](SALES_ORDER_DATABASE.md) và [biên bản hosted](SALES_ORDERS_HOSTED_DEPLOYMENT.md); các trạng thái theo ngày cũ bên dưới là lịch sử.
+
+
 Dữ liệu sales mới nhất 29/11/2026: **7.803 sản phẩm** có liên kết nguồn, 5 danh mục, 1 kho, 7.803 tồn bằng 0; giữ nguyên 100 sản phẩm cũ và đầy đủ 70 tên nguồn dài. Giá VND mẫu đồ án. [Biên bản nhập đầy đủ](SALES_CATALOG_FULL_IMPORT.md) · [Cách dự án hoạt động](HOW_SHOPBASE_WORKS.md). Chưa hoàn tất đơn/Elasticsearch sales hoặc cấp staff.
 
 Cập nhật hosted 29/11/2026: project **shopbase** (`rbhqkpjvbnuhhfhwrhdo`) đã có đủ tám bảng nghiệp vụ `sales` + `staff` và hai RPC C1/C2, được SELECT xác minh trực tiếp. Chưa hoàn tất luồng đơn C3/C4, Elasticsearch sales C5 hoặc nghiệm thu hosted. Xem [biên bản triển khai](SALES_HOSTED_DEPLOYMENT.md). Các trạng thái kiểm thử cũ bên dưới giữ bối cảnh theo ngày.
 
-Sơ đồ này được dựng từ SQL migrations trong repository và đối chiếu với `REQUIREMENTS.md`, `DATABASE.md`, `SALES_DESIGN.md`. Toàn bộ migration chain đã được áp dụng lên PostgreSQL 17.11 cô lập để kiểm cấu trúc và C2; môi trường hiện tại chưa có kết nối Supabase Auth/PostgREST để xác minh trạng thái triển khai trên ứng dụng.
+Sơ đồ này được dựng từ SQL migrations trong repository và đối chiếu với `REQUIREMENTS.md`, `DATABASE.md`, `SALES_DESIGN.md`. Toàn bộ migration chain đã được áp dụng lên PostgreSQL 17.11 cô lập để kiểm cấu trúc và C2; Auth/PostgREST đã kiểm trên Supabase local (xem [TESTING](TESTING.md)); trạng thái hosted theo các biên bản triển khai.
 
 ## Sales — các migration trong repository
 
@@ -141,3 +144,20 @@ Các bảng cũ vẫn nằm trong repository để giữ tương thích. Chúng 
 Ngày 15/11/2026 đã kiểm Supabase Dashboard của dự án ở nhánh `main` đang gắn nhãn `PRODUCTION`. Schema selector hiển thị `public` và `catalog_import`, không có `sales`, `commerce` hoặc `chat`; trang Database Migrations hiển thị “Run your first migration”. Đây là ảnh chụp lịch sử tại ngày đó, không phải kiểm tra production trực tiếp trong lượt hiện tại.
 
 Kiểm tra PostgreSQL raw chạy trên DB local cô lập và không ghi migration history Supabase. Phiên này không có endpoint Supabase dev, nên JWT/Auth/PostgREST và policy theo vai trò chưa được nghiệm thu. Không chạy `supabase db push` vào project hiện hữu: trước hết phải rà history được quản lý thủ công và chọn DB dev biệt lập. Không migration nào được áp dụng lên project hiện hữu hoặc production.
+
+## Bổ sung C3/C4 trong repository — 30/11/2026
+
+Tám bảng nghiệp vụ giữ nguyên. Schema sales sau toàn bộ migration có **14 bảng** (đối chiếu DB local 10/12/2026):
+8 nghiệp vụ, staff, catalog_import_batches, product_catalog_sources, order_requests,
+search_outbox và search_state (hai bảng sau phục vụ đồng bộ tìm kiếm C5).
+Bảng thống kê 9 bảng ở trên mô tả mốc ba migration cũ.
+
+`order_requests(request_key UUID PK, actor_id UUID FK auth.users RESTRICT, input JSONB,
+result JSONB, created_at TIMESTAMPTZ)` là receipt kỹ thuật, có index actor_id, RLS bật
+và không grant cho browser/service_role. Không FK tới orders để giữ kết quả replay
+sau khi xóa nháp. Quan hệ nghiệp vụ không thay đổi; total vẫn tính từ order_items.
+
+RPC `sales_order_api` và trigger bảo vệ snapshot/trạng thái/SALE/CANCEL được mô tả
+tại [CSDL đơn hàng](SALES_ORDER_DATABASE.md). Migration mới đã được SELECT xác minh trên hosted theo
+[biên bản 30/11](SALES_ORDERS_HOSTED_DEPLOYMENT.md); sơ đồ không thay bằng chứng
+nghiệm thu JWT/UI.

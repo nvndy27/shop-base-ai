@@ -2,13 +2,24 @@ import { useEffect, useState } from 'react';
 import { client } from '../auth/client';
 import { createApi } from '../auth/api';
 import { getListViewState, hasMoreRows, loadNextSalesPage, requestSalesData, SALES_OPTION_PAGE_SIZE } from './internalSalesState.ts';
+import SalesOrders from './SalesOrders.jsx';
+import SalesSearch from './SalesSearch.jsx';
 import './InternalSales.css';
 
 const api = createApi(client);
-const resources = [
-  ['categories', 'Danh mục'], ['products', 'Sản phẩm'],
-  ['customers', 'Khách hàng'], ['warehouses', 'Kho'],
+const sections = {
+  categories: ['Danh mục', 'Nhóm sản phẩm. Mã danh mục không trùng, kể cả khi đã ngừng.'],
+  products: ['Sản phẩm', 'SKU, đơn vị và giá bán. Số tồn được quản lý riêng theo từng kho.'],
+  customers: ['Khách hàng', 'Hồ sơ người mua, không cần tài khoản đăng nhập.'],
+  warehouses: ['Kho', 'Nơi xuất hàng. Mỗi đơn chỉ xuất từ một kho.'],
+  inventory: ['Tồn kho', 'Phân bổ, nhập, xuất, điều chỉnh. Mọi thay đổi đều có lịch sử.'],
+  orders: ['Đơn hàng', 'Lập đơn nháp, xác nhận để trừ tồn, hoàn tất hoặc hủy.'],
+};
+const navGroups = [
+  ['Dữ liệu nền', ['categories', 'products', 'customers', 'warehouses']],
+  ['Vận hành', ['inventory', 'orders']],
 ];
+const movementLabels = { IN: 'Nhập', OUT: 'Xuất', ADJUSTMENT: 'Điều chỉnh', SALE: 'Bán', CANCEL: 'Hoàn do hủy' };
 function maxLengthFor(resource, field) {
   if (field === 'code') return resource === 'customers' ? 30 : 20;
   if (field === 'name') return resource === 'products' ? 200 : 100;
@@ -56,6 +67,7 @@ export default function InternalSales() {
   const [page, setPage] = useState(1);
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
   const [categories, setCategories] = useState([]);
   const [categoryPage, setCategoryPage] = useState(1);
   const [categoryTotal, setCategoryTotal] = useState(0);
@@ -71,6 +83,7 @@ export default function InternalSales() {
   const [form, setForm] = useState(emptyForm('categories'));
 
   useEffect(() => {
+    if (resource === 'inventory' || resource === 'orders') return undefined;
     let current = true;
     setLoading(true);
     setLoadFailed(false);
@@ -82,6 +95,7 @@ export default function InternalSales() {
         if (!current) return;
         if (result.status === 'error') { setLoadFailed(true); setError(result.message); return; }
         setRows(result.values[0].items);
+        setTotal(result.values[0].total ?? null);
       })
       .finally(() => { if (current) setLoading(false); });
     if (resource === 'products') {
@@ -119,7 +133,7 @@ export default function InternalSales() {
     setResource(next);
     setPage(1);
     setEditing(null);
-    setForm(emptyForm(next));
+    setForm(emptyForm(next) ?? {});
     setError('');
     setNotice('');
   }
@@ -183,27 +197,37 @@ export default function InternalSales() {
     setError(''); setNotice('');
   }
 
-  const title = resources.find(([key]) => key === resource)?.[1] ?? 'Dữ liệu';
+  const title = sections[resource][0];
   const recordsState = getListViewState({ loading, failed: loadFailed, rows });
   return <div className="internal-sales container">
+    <aside className="internal-sales__side">
+      <p className="internal-sales__side-title">Bán hàng nội bộ</p>
+      <nav className="internal-sales__tabs" aria-label="Nhóm dữ liệu bán hàng">
+        {navGroups.map(([group, keys]) => <div key={group} role="group" aria-label={group}>
+          <p aria-hidden="true">{group}</p>
+          {keys.map(key => <button key={key} type="button" aria-pressed={resource === key}
+            className={resource === key ? 'is-selected' : ''} onClick={() => chooseResource(key)}>{sections[key][0]}</button>)}
+        </div>)}
+      </nav>
+    </aside>
+
+    <div className="internal-sales__content">
     <header className="internal-sales__header">
-      <p className="internal-sales__eyebrow">QUẢN LÝ NỘI BỘ</p>
-      <h1>Bán hàng</h1>
-      <p>Danh mục, sản phẩm, khách hàng, kho và tồn theo dữ liệu sales trên server.</p>
+      <h1>{title}</h1>
+      <p>{sections[resource][1]}</p>
     </header>
-    <nav className="internal-sales__tabs" aria-label="Nhóm dữ liệu bán hàng">
-      {resources.map(([key, label]) => <button key={key} type="button" aria-pressed={resource === key}
-        className={resource === key ? 'is-selected' : ''} onClick={() => chooseResource(key)}>{label}</button>)}
-      <button type="button" aria-pressed={resource === 'inventory'} className={resource === 'inventory' ? 'is-selected' : ''}
-        onClick={() => chooseResource('inventory')}>Tồn kho</button>
-    </nav>
 
     <div className="internal-sales__messages" aria-live="polite">
       {error && <p className="internal-sales__error" role="alert">{error}</p>}
       {notice && <p className="internal-sales__notice" role="status">{notice}</p>}
     </div>
 
-    {resource === 'inventory' ? <InventoryPanel onError={setError} onNotice={setNotice} /> : <div className="internal-sales__grid">
+    {(resource === 'products' || resource === 'customers') && <section className="internal-sales__panel">
+      <SalesSearch key={resource} group={resource} label={`Tìm ${title.toLowerCase()}`} action="Mở chi tiết" onPick={edit} />
+    </section>}
+
+    {resource === 'orders' ? <SalesOrders onError={setError} onNotice={setNotice} /> :
+    resource === 'inventory' ? <InventoryPanel onError={setError} onNotice={setNotice} /> : <div className="internal-sales__grid">
       <form className="internal-sales__panel internal-sales__form" onSubmit={save}>
         <h2>{editing ? `Sửa ${title.toLowerCase()}` : `Thêm ${title.toLowerCase()}`}</h2>
         {fieldsFor(resource).map(([key, label, type]) => <label className="internal-sales__field" key={key}>
@@ -258,10 +282,11 @@ export default function InternalSales() {
         <div className="internal-sales__pagination">
           <button type="button" disabled={page <= 1 || loading} onClick={() => setPage(value => value - 1)}>Trang trước</button>
           <span>Trang {page}</span>
-          <button type="button" disabled={loading || rows.length < 20} onClick={() => setPage(value => value + 1)}>Trang sau</button>
+          <button type="button" disabled={loading || (total === null ? rows.length < 20 : page * 20 >= total)} onClick={() => setPage(value => value + 1)}>Trang sau</button>
         </div>
       </section>
     </div>}
+    </div>
   </div>;
 }
 
@@ -302,7 +327,7 @@ function InventoryPanel({ onError, onNotice }) {
     for (const [key,value] of Object.entries(filters)) {
       if (!value) continue;
       if (key === 'from' || key === 'to') {
-        const date = new Date(`${value}T${key === 'from' ? '00:00:00.000' : '23:59:59.999'}Z`).toISOString();
+        const date = new Date(`${value}T${key === 'from' ? '00:00:00.000' : '23:59:59.999'}`).toISOString();
         movementParams.set(key, date);
       } else {
         inventoryParams.set(key, value);
@@ -421,7 +446,7 @@ function InventoryPanel({ onError, onNotice }) {
             {optionsLoading ? 'Đang tải…' : 'Tải thêm sản phẩm'}
           </button>}
         </div>
-        <p className="internal-sales__hint">Phân bổ mới tạo quantity = 0; dùng phiếu nhập để tăng tồn.</p>
+        <p className="internal-sales__hint">Sản phẩm mới phân bổ có tồn bằng 0. Ghi phiếu nhập kho để tăng tồn.</p>
         <button className="internal-sales__primary" disabled={busy || loading || optionsLoading || Boolean(optionsError) || loadFailed || !activeWarehouses.length || !activeProducts.length}>Phân bổ</button>
       </form>
 
@@ -447,11 +472,11 @@ function InventoryPanel({ onError, onNotice }) {
           <input type="number" required step="1" min={movement.movement_type === 'ADJUSTMENT' ? '-2147483647' : '1'} max="2147483647"
             value={movement.movement_type === 'OUT' ? String(Math.abs(Number(movement.quantity_delta))) : movement.quantity_delta}
             onChange={event => setMovement(value => ({ ...value, quantity_delta: event.target.value }))} />
-          <small>{movement.movement_type === 'OUT' ? 'Sẽ ghi delta âm.' : movement.movement_type === 'IN' ? 'Sẽ ghi delta dương.' : 'Không nhập 0.'}</small>
+          <small>{movement.movement_type === 'OUT' ? 'Tồn sẽ giảm đúng số này.' : movement.movement_type === 'IN' ? 'Tồn sẽ tăng đúng số này.' : 'Số dương để tăng, số âm để giảm; không nhập 0.'}</small>
         </label>
         <label className="internal-sales__field"><span>Lý do</span><textarea required maxLength={300} value={movement.reason}
           onChange={event => setMovement(value => ({ ...value, reason: event.target.value }))} /></label>
-        <p className="internal-sales__hint">request_key: {movement.request_key}. Khi lỗi mạng, thử lại cùng yêu cầu để không ghi lặp.</p>
+        <p className="internal-sales__hint">Nếu mạng lỗi, bấm ghi lại: cùng một phiếu sẽ không bị ghi hai lần.</p>
         <button className="internal-sales__primary" disabled={busy || loading || optionsLoading || Boolean(optionsError) || loadFailed || !movementOptions.length}>Ghi biến động</button>
       </form>
     </div>
@@ -464,9 +489,9 @@ function InventoryPanel({ onError, onNotice }) {
         <button type="button" disabled={loading} onClick={() => setRefresh(value => value + 1)}>Tải lại</button>
       </div></div>
       {inventoryView === 'loading' ? <p role="status">Đang tải tồn kho…</p> : inventoryView === 'error' ? <p role="status">Không tải được tồn kho.</p> : inventoryView === 'empty' ? <p>Chưa phân bổ sản phẩm vào kho.</p> :
-        <div className="internal-sales__table-wrap"><table><thead><tr><th>Kho</th><th>Sản phẩm</th><th>Đơn vị</th><th>Tồn</th><th></th></tr></thead>
+        <div className="internal-sales__table-wrap"><table><thead><tr><th>Kho</th><th>Sản phẩm</th><th>Đơn vị</th><th className="is-number">Tồn</th><th></th></tr></thead>
           <tbody>{inventory.map(row => <tr key={`${row.warehouse_id}:${row.product_id}`}>
-            <td>{row.warehouse_code} · {row.warehouse_name}</td><td>{row.sku} · {row.product_name}</td><td>{row.unit}</td><td>{row.quantity}</td>
+            <td>{row.warehouse_code} · {row.warehouse_name}</td><td>{row.sku} · {row.product_name}</td><td>{row.unit}</td><td className="is-number"><strong className={row.quantity === 0 ? 'is-zero' : ''}>{row.quantity}</strong></td>
             <td><button type="button" disabled={busy || row.quantity !== 0} title={row.quantity !== 0 ? 'Tồn phải bằng 0' : 'Bỏ phân bổ'}
               onClick={async () => { setBusy(true); onError(''); try { await api('/api/v1/sales/inventory', { method: 'DELETE', body: { warehouse_id: row.warehouse_id, product_id: row.product_id } }); setRefresh(value => value + 1); onNotice('Đã bỏ phân bổ.'); } catch (reason) { onError(reason.message); } finally { setBusy(false); } }}>Bỏ phân bổ</button></td>
           </tr>)}</tbody></table></div>}
@@ -490,10 +515,10 @@ function InventoryPanel({ onError, onNotice }) {
         <button type="button" disabled={loading} onClick={() => { setMovementPage(1); setInventoryPage(1); setFilters({ warehouse_id: '', product_id: '', from: '', to: '' }); }}>Xóa lọc</button>
       </div>
       {movementView === 'loading' ? <p role="status">Đang tải lịch sử…</p> : movementView === 'error' ? <p role="status">Không tải được lịch sử biến động kho.</p> : movementView === 'empty' ? <p>Chưa có biến động kho.</p> :
-        <div className="internal-sales__table-wrap"><table><thead><tr><th>Thời gian</th><th>Kho</th><th>Sản phẩm</th><th>Loại</th><th>Δ</th><th>Lý do</th></tr></thead>
+        <div className="internal-sales__table-wrap"><table><thead><tr><th>Thời gian</th><th>Kho</th><th>Sản phẩm</th><th>Loại</th><th className="is-number">Thay đổi</th><th>Lý do</th></tr></thead>
           <tbody>{movements.map(row => <tr key={row.id}><td>{new Date(row.occurred_at).toLocaleString('vi-VN')}</td>
-            <td>{row.warehouse_code}</td><td>{row.sku} · {row.product_name}</td><td>{row.movement_type}</td>
-            <td>{row.quantity_delta > 0 ? '+' : ''}{row.quantity_delta}</td><td>{row.reason}</td></tr>)}</tbody></table></div>}
+            <td>{row.warehouse_code}</td><td>{row.sku} · {row.product_name}</td><td>{movementLabels[row.movement_type] ?? row.movement_type}</td>
+            <td className="is-number"><strong className={row.quantity_delta > 0 ? 'is-up' : 'is-down'}>{row.quantity_delta > 0 ? '+' : ''}{row.quantity_delta}</strong></td><td>{row.reason}</td></tr>)}</tbody></table></div>}
       <div className="internal-sales__pagination">
         <button type="button" disabled={loading || movementPage <= 1} onClick={() => setMovementPage(value => value - 1)}>Trang trước</button>
         <span>Trang {movementPage}</span>

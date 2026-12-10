@@ -24,7 +24,28 @@ const messages = {
   INVENTORY_NOT_EMPTY: 'Chỉ được bỏ phân bổ khi tồn bằng 0.',
   INVENTORY_HAS_HISTORY: 'Không thể bỏ phân bổ khi đã có lịch sử kho.',
   VERSION_CONFLICT: 'Dữ liệu đã thay đổi. Vui lòng tải lại.',
+  CUSTOMER_INACTIVE: 'Khách hàng đang ngừng hoạt động.',
+  CATEGORY_INACTIVE: 'Danh mục đang ngừng hoạt động.',
+  ORDER_LOCKED: 'Đơn không còn ở trạng thái nháp nên không sửa được.',
+  RETRY: 'Dữ liệu đang được cập nhật. Vui lòng thử lại.',
+  SEARCH_UNAVAILABLE: 'Tìm kiếm tạm thời không khả dụng. Dữ liệu vẫn xem được ở danh sách.',
   INVALID_TRANSITION: 'Không thể chuyển sang trạng thái này.',
+};
+
+// The server returns only field names, so the reason shown to staff lives here (REQUIREMENTS §3.3).
+const salesFields = {
+  code: 'Mã: chữ không dấu, số, "-" hoặc "_", không có khoảng trắng',
+  sku: 'SKU: chữ không dấu, số, "-" hoặc "_", không có khoảng trắng',
+  name: 'Tên: không được để trống hoặc quá dài',
+  full_name: 'Họ tên: không được để trống, tối đa 150 ký tự',
+  phone: 'Điện thoại: số Việt Nam dạng 0xxxxxxxxx hoặc +84xxxxxxxxx',
+  email: 'Email: sai định dạng',
+  address: 'Địa chỉ: không được để trống, tối đa 300 ký tự',
+  unit: 'Đơn vị tính: không được để trống, tối đa 30 ký tự',
+  current_price: 'Giá bán: số nguyên VND không âm',
+  category_id: 'Danh mục: chưa chọn',
+  quantity_delta: 'Số lượng: số nguyên khác 0',
+  reason: 'Lý do: không được để trống, tối đa 300 ký tự',
 };
 
 export function createApi(client, fetcher = fetch) {
@@ -35,7 +56,9 @@ export function createApi(client, fetcher = fetch) {
     if (!client) throw new AuthUiError('Supabase chưa được cấu hình.');
     const { data, error } = await client.auth.getSession();
     if (error || !data.session?.access_token) throw new AuthUiError('Vui lòng đăng nhập lại.');
-    const response = await fetcher(path, {
+    let response;
+    try {
+      response = await fetcher(path, {
       method,
       credentials: 'omit',
       headers: {
@@ -44,15 +67,28 @@ export function createApi(client, fetcher = fetch) {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       ...(signal ? { signal } : {}),
-    });
+      });
+    } catch (reason) {
+      if (reason?.name === 'AbortError') throw reason;
+      throw new AuthUiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
+    }
     if (response.status === 401) {
       // No mutation retry: never duplicate a write while renewing a session.
       await client.auth.signOut({ scope: 'local' });
       throw new AuthUiError('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.');
     }
     if (response.status === 204) return null;
-    const result = await response.json();
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      // A stopped backend makes the proxy answer 502 with an empty body.
+      throw new AuthUiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
+    }
     if (!response.ok) {
+      const reasons = path.startsWith('/api/v1/sales/')
+        ? Object.keys(result.error?.fields ?? {}).map(field => salesFields[field]).filter(Boolean) : [];
+      if (reasons.length) throw new AuthUiError(`${reasons.join('. ')}.`);
       throw new AuthUiError(messages[result.error?.code] || 'Thao tác thất bại. Vui lòng thử lại.');
     }
     return result;

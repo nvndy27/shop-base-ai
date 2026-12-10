@@ -9,6 +9,7 @@ coverage/
 # Local academic datasets; keep importer and source documentation in the repo.
 data/amazon-2023/
 data/local-dev/
+data/sales-search/
 supabase/.temp/
 supabase/.branches/
 

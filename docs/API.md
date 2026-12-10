@@ -1,6 +1,8 @@
 # API bán hàng nội bộ
 
-Nguồn: [REQUIREMENTS](REQUIREMENTS.md), [SALES_DESIGN](SALES_DESIGN.md). C1 và C2 có API implementation; C3–C5 là hợp đồng dự kiến. Bản API marketplace/identity cũ: [API-marketplace-baseline](API-marketplace-baseline.md); không dùng endpoint checkout/COD cho sales.
+**Cập nhật 05/12/2026:** HTTP `/api/v1/sales/orders` và tab "Đơn hàng" tại `/internal/sales` đã có. Supabase **local** (đã áp 14/14 migration): runner Auth/JWT/BFF/PostgREST 53/53; trình duyệt đi luồng tạo → sửa → xác nhận → hoàn tất. Hosted chưa kiểm. C3/C4 chưa đóng cổng nghiệm thu; C5 còn thiếu cấu hình, đồng bộ index và UI tìm kiếm. Các ghi chú cũ hơn bên dưới là lịch sử.
+
+Nguồn: [REQUIREMENTS](REQUIREMENTS.md), [SALES_DESIGN](SALES_DESIGN.md). C1 và C2 có API implementation; C3/C4 đã có DB RPC, HTTP/UI chưa triển khai; C5 là hợp đồng dự kiến. Xem [hợp đồng DB đơn hàng](SALES_ORDER_DATABASE.md). Bản API marketplace/identity cũ: [API-marketplace-baseline](API-marketplace-baseline.md); không dùng endpoint checkout/COD cho sales.
 
 ## API C1 đã có mã
 
@@ -55,7 +57,26 @@ Reason được NFC, trim và gộp khoảng trắng ở server/DB. IN phải de
 
 Lỗi nghiệp vụ C2 trả HTTP 409: `IDEMPOTENCY_CONFLICT`, `WAREHOUSE_INACTIVE`, `WAREHOUSE_IN_USE`, `PRODUCT_INACTIVE`, `INVENTORY_NOT_ALLOCATED`, `INSUFFICIENT_STOCK`, `INVENTORY_OVERFLOW`, `INVENTORY_NOT_EMPTY`, `INVENTORY_HAS_HISTORY`. ID không tồn tại trả 404; input sai trả 422.
 
-## Hợp đồng C3–C5 cần triển khai, chưa phải endpoint đã có
+## API C3/C4 đã có mã
+
+Prefix `/api/v1/sales/orders`. Mọi mutation cần `request_key` UUID trong body; gửi lại cùng nội dung trả kết quả cũ. DTO, giới hạn và quyền theo [SALES_ORDER_DATABASE](SALES_ORDER_DATABASE.md). Body tối đa 128 KiB.
+
+| Method/path | Input |
+|---|---|
+| GET `/orders` | `page`, `page_size`, `customer_id?`, `status?`, `code?`, `from?`, `to?` |
+| GET `/orders/{id}` | Không body/query |
+| POST `/orders` (201) | `request_key,code,customer_id,warehouse_id,items[],recipient?,note?` |
+| PUT `/orders/{id}` | `request_key` và các trường cần đổi (không đổi `code`) |
+| DELETE `/orders/{id}` | `{request_key}`; chỉ DRAFT |
+| POST `/orders/{id}/{confirm,complete,cancel,refresh-prices}` | `{request_key}` |
+
+Lỗi 409 thêm: `CUSTOMER_INACTIVE`, `CATEGORY_INACTIVE`, `ORDER_LOCKED`, `INVALID_TRANSITION`, `RETRY`.
+
+## API C5 đã có mã
+
+GET `/api/v1/sales/search`: `group` (`products|customers|orders`), `q` (tối đa 120), `page`, `page_size` (`page*page_size` ≤ 10000), tùy chọn `is_active`, `status`, `category_id`, `warehouse_id` (thêm `stock_quantity` cho sản phẩm). Trả `{group,items,total,page,page_size,took_ms,source}`; `items` đọc lại từ PostgreSQL bằng JWT người dùng. Quyền theo nhóm được kiểm ở DB trước khi hỏi Elasticsearch. Elasticsearch lỗi: 503 `SEARCH_UNAVAILABLE`.
+
+## Hợp đồng theo mốc
 
 | Mốc | Thao tác | Bất biến bắt buộc |
 |---|---|---|

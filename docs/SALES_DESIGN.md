@@ -1,6 +1,9 @@
 # Thiết kế C0 và backend C1 — 29/10/2026
 
-Trạng thái cập nhật 16/11/2026: C0 có thiết kế kỹ thuật; C1 có API/UI; C2 có migration/RPC/API/UI. PostgreSQL 17.11 cô lập đã kiểm migration, unique race, cạnh tranh tồn, idempotency và grants; PGlite fault injection kiểm rollback. C1/C2 vẫn chờ nghiệm thu Auth/JWT/PostgREST thật trên Supabase dev. Xem [TESTING](TESTING.md). REQUIREMENTS là nguồn nghiệp vụ, không thay đổi. Những trần số và quyền dưới đây là lựa chọn triển khai. C3–C5 chưa triển khai.
+**Cập nhật CSDL 30/11/2026:** RPC đơn hàng C3/C4 và trigger/receipt đã áp dụng lên hosted Shopbase; xác minh 12/12 bảng RLS, quyền RPC và dữ liệu cũ không đổi. HTTP/UI đơn và JWT staff cho RPC mới chưa nghiệm thu. Xem [CSDL đơn hàng](SALES_ORDER_DATABASE.md) và [biên bản hosted](SALES_ORDERS_HOSTED_DEPLOYMENT.md); các trạng thái theo ngày cũ bên dưới là lịch sử.
+
+
+Trạng thái cập nhật 10/12/2026: C1–C5 có mã; C1/C2 và một phần ca đơn đã kiểm Auth/JWT/PostgREST trên Supabase local, chưa nghiệm thu hosted. Xem [ROADMAP](ROADMAP.md) và [TESTING](TESTING.md). REQUIREMENTS là nguồn nghiệp vụ, không thay đổi. Những trần số và quyền dưới đây là lựa chọn triển khai.
 
 ## Đối chiếu và tái sử dụng
 
@@ -42,7 +45,7 @@ Lựa chọn triển khai C0: lượng mua <=1.000.000/dòng; tồn <=2147483647
 
 ## Quyền và triển khai
 
-Supabase Auth xác minh token bằng getUser; JWT người dùng truyền đến RPC theo nhóm. Bảng sales.staff là nguồn quyền do DBA quản trị ngoài API, FK auth.users RESTRICT, role manager/sales/warehouse và is_active. Không có staff ban đầu, không tự cấp quyền bằng metadata, không kế thừa chủ shop. Manager đọc/ghi bốn nhóm C1 và tồn/ledger C2. Sales đọc các nhóm và ghi customers. Warehouse đọc dữ liệu nền, được đọc và thao tác tồn/ledger qua RPC C2; không có direct DML. Quyền RPC còn phải nghiệm thu bằng JWT/PostgREST thật; chưa có endpoint quản trị staff.
+Supabase Auth xác minh token bằng getUser; JWT người dùng truyền đến RPC theo nhóm. Bảng sales.staff là nguồn quyền do DBA quản trị ngoài API, FK auth.users RESTRICT, role manager/sales/warehouse và is_active. Không có staff ban đầu, không tự cấp quyền bằng metadata, không kế thừa chủ shop. Manager đọc/ghi bốn nhóm C1 và tồn/ledger C2. Sales đọc các nhóm và ghi customers; DB C3/C4 cho ghi orders qua RPC riêng. Warehouse đọc dữ liệu nền, được đọc và thao tác tồn/ledger qua RPC C2; không có direct DML. Quyền RPC còn phải nghiệm thu bằng JWT/PostgREST thật; chưa có endpoint quản trị staff.
 
 RLS bật mọi bảng, staff không policy/grant người dùng; bảng nền SELECT có policy staff; không grant DML. RPC SECURITY DEFINER set search_path rỗng, allowlist bảng/cột/op và kiểm quyền trong DB trước SQL động, grant EXECUTE duy nhất authenticated. Trigger validate không grant EXECUTE. Anon không usage sales hoặc EXECUTE sales_api; authenticated không có staff/đã thu hồi không đọc dữ liệu. Các grants mặc định public được revoke rõ ràng. Server kiểm Auth, schema, Origin; DB kiểm quyền độc lập, không tin role/status từ body.
 
@@ -54,4 +57,4 @@ Cập nhật D041 ngày 08/11/2026 theo nhiệm vụ đồng bộ tài liệu/qu
 
 Không tự chạy migration trên DB marketplace đã có history chưa đồng bộ. Với dev riêng được phép, review/apply migration bổ sung bằng quy trình migration hiện có sau khi kiểm history. DBA cấp staff bằng SQL với UUID tài khoản dev đã xác minh: `INSERT INTO sales.staff(user_id,role) VALUES (<uuid-dev>, 'manager');` (thay placeholder bằng SQL parameter/literal UUID hợp lệ; không dùng metadata). Không cấp tài khoản production từ test. Cấu hình SUPABASE_URL/SUPABASE_PUBLISHABLE_KEY/APP_ORIGIN tại môi trường backend theo README; không cần service-role key.
 
-Unique race C1 và concurrency/idempotency/rollback/grants C2 đã có bằng chứng PostgreSQL raw; xem [TESTING](TESTING.md). Còn thiếu Auth/JWT/PostgREST thật cho manager/sales/warehouse, anon/không staff/inactive và direct DML. Chạy trên Supabase dev biệt lập sau khi rà migration history; không reset hoặc sửa dữ liệu thật. C3/C4 tiếp tục phần đơn, KT06 và phần còn lại của KT21–22.
+Unique race C1 và concurrency/idempotency/rollback/grants C2 đã có bằng chứng PostgreSQL raw; Auth/JWT/PostgREST cho manager/sales/warehouse, anon/không staff/inactive và direct DML đã kiểm trên Supabase local; xem [TESTING](TESTING.md). Còn nghiệm thu hosted dev sau khi rà migration history; không reset hoặc sửa dữ liệu thật.

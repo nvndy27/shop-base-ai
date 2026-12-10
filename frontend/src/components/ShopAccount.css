@@ -2,7 +2,8 @@
 .shop-account h2 { display: flex; align-items: center; gap: 10px; }
 .shop-account > p { margin-top: 12px; color: var(--muted); }
 .shop-account-list { list-style: none; display: grid; gap: 12px; margin: 20px 0; }
-.shop-account-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--canvas); }
+.shop-account-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px; border: 1px solid var(--border); border-radius: 16px; background: var(--canvas); }
+.shop-account-item-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .shop-account-list strong { display: block; color: var(--ink); overflow-wrap: anywhere; }
 .shop-account-list div span { display: block; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
 .shop-account-list .badge { flex-shrink: 0; }

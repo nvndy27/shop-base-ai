@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { client } from '../auth/client';
 import { createApi } from '../auth/api';
 import { authMessage } from '../auth/service';
@@ -52,7 +52,7 @@ export default function ShopAccount() {
     <p>Người bán vẫn có thể mua sắm. Đăng ký shop tại đây để bắt đầu bán hàng sau khi được duyệt.</p>
     {loadError ? <div className="shop-load-error"><p role="alert">{loadError}</p><button type="button" className="button-outline" onClick={() => setRevision(value => value + 1)}>Tải lại shop</button></div>
       : shops === null ? <p role="status">Đang tải shop...</p>
-      : shops.length > 0 ? <ul className="shop-account-list">{shops.map(shop => <li key={shop.id}><div><strong>{shop.name}</strong><span>{shop.slug}</span></div><span className={`badge ${shop.status === 'active' ? 'badge-success' : ''}`}>{statuses[shop.status] || 'Chưa xác định'}</span></li>)}</ul>
+      : shops.length > 0 ? <ul className="shop-account-list">{shops.map(shop => <li key={shop.id}><div><strong>{shop.name}</strong><span>{shop.slug}</span></div><div className="shop-account-item-actions"><span className={`badge ${shop.status === 'active' ? 'badge-success' : ''}`}>{statuses[shop.status] || 'Chưa xác định'}</span>{(shop.status === 'active' || shop.status === 'suspended') && <Link className="button-outline" to="/seller">Quản lý shop</Link>}</div></li>)}</ul>
       : <p className="shop-empty">Bạn chưa đăng ký shop.</p>}
     {notice && <p className={`alert ${notice.success ? 'alert-success' : 'alert-error'}`} role={notice.success ? 'status' : 'alert'}>{notice.text}</p>}
     <details open={location.hash === '#shop' || shops?.length === 0}>

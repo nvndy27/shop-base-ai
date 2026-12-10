@@ -13,6 +13,7 @@ beforeAll(async()=>{
  await db.exec(await readFile('supabase/migrations/202610290001_sales_foundation.sql','utf8'));
  await db.exec(await readFile('supabase/migrations/202611150001_sales_erd_alignment.sql','utf8'));
  await db.exec(await readFile('supabase/migrations/202611160001_sales_inventory_api.sql','utf8'));
+ await db.exec(await readFile('supabase/migrations/20261210000100_sales_list_total.sql','utf8'));
  await db.exec(`insert into auth.users(id) values('${actor}'); insert into sales.staff values('${actor}','manager',true); set role authenticated; set request.jwt.claims='{"sub":"${actor}"}';`);
 });
 afterAll(()=>db.close());
@@ -113,7 +114,7 @@ it('manager CRUD/detail/pagination per group, sales customer write and grant bou
   expect((await api(table,'get',{},row.id as string)).id).toBe(row.id);
   await api(table,'update',fixtures[table],row.id as string);
   expect((await api(table,'active',{is_active:false},row.id as string)).is_active).toBe(false);
-  const page=await api(table,'list',{page:1,page_size:1});expect((page.items as unknown[]).length).toBeLessThanOrEqual(1);
+  const page=await api(table,'list',{page:1,page_size:1});expect(page.total).toEqual(expect.any(Number));expect((page.items as unknown[]).length).toBeLessThanOrEqual(1);
   await api(table,'delete',{},row.id as string);
   await expect(api(table,'get',{},row.id as string)).rejects.toThrow();
   for(const statement of [`insert into sales.${table}(id) values(gen_random_uuid())`,`update sales.${table} set is_active=false`,`delete from sales.${table}`]) await expect(db.exec(statement)).rejects.toThrow();

@@ -13,6 +13,8 @@
   --dark: #181715;
   --error: #c64545;
   --success: #257044;
+  --info: #1d4ed8;
+  --info-bg: rgba(29, 78, 216, 0.12);
   --on-accent: white;
   --primary-hover: #8f4a35;
   --product-hover-shadow: -8px 12px 26px -12px rgba(56, 189, 248, 0.55), 8px 12px 26px -12px rgba(139, 92, 246, 0.45), 0 3px 10px rgba(0, 0, 0, 0.08);
@@ -34,6 +36,8 @@
   --dark: #11110f;
   --error: #f28c8c;
   --success: #8bcba4;
+  --info: #93c5fd;
+  --info-bg: rgba(147, 197, 253, 0.18);
   --product-hover-shadow: -8px 12px 28px -10px rgba(56, 189, 248, 0.4), 8px 12px 28px -10px rgba(139, 92, 246, 0.38), 0 3px 10px rgba(0, 0, 0, 0.2);
 }
 

@@ -42,7 +42,7 @@ const readExchange = createExchangeReader();
 const titlesSchema = z.array(z.object({ id: z.string().regex(/^[A-Z0-9]{10}$/), original: z.string().max(500), vi: z.string().trim().min(1).max(1500) })).max(20000);
 let titles = new Map<string, { original: string; vi: string }>();
 let titlesExpires = 0;
-async function readTitles() {
+export async function readTitles() {
   if (Date.now() < titlesExpires) return titles;
   const file = process.env.CATALOG_TRANSLATIONS_FILE;
   try {

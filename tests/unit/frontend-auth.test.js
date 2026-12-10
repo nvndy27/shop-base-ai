@@ -274,6 +274,14 @@ describe('frontend bearer API contract', () => {
     await request('/api/v1/me');
     expect(fetcher.mock.calls[1][1].headers.Authorization).toBe('Bearer refreshed-token');
   });
+  it('names invalid sales fields and translates network failures', async () => {
+    const invalid = vi.fn(async () => Response.json({ error: { code: 'VALIDATION_ERROR', fields: { phone: ['x'] } } }, { status: 422 }));
+    await expect(createApi(sdk(), invalid)('/api/v1/sales/customers')).rejects.toThrow('Điện thoại');
+    const offline = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    await expect(createApi(sdk(), offline)('/api/v1/me')).rejects.toThrow('Không kết nối được máy chủ');
+    const proxyDown = vi.fn(async () => new Response('', { status: 502 }));
+    await expect(createApi(sdk(), proxyDown)('/api/v1/me')).rejects.toThrow('Không kết nối được máy chủ');
+  });
   it('never sends unauthenticated requests or bearer tokens to external URLs', async () => {
     const client = sdk();
     const fetcher = vi.fn();
