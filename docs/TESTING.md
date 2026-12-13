@@ -244,3 +244,11 @@ PostgREST HTTPS không JWT trả 401/42501 đúng quyền EXECUTE, xác nhận s
 tạo user/staff/khách/đơn/ledger thử trên hosted. HTTP/UI đơn, positive staff JWT
 flow và toàn bộ KT01–KT28 vẫn chưa nghiệm thu. Advisor Center đã đọc, còn cảnh báo
 intentional/ngoài phạm vi được ghi trong receipt, không tuyên bố toàn project sạch.
+
+## Người bán đăng 20 sản phẩm — 13/12/2026
+
+Nguồn: `ShopBase_20_san_pham_gia_dung_test.xlsx`. **Môi trường:** Supabase local, BFF và Vite trên máy, hai tài khoản người bán và hai shop thử; kịch bản chạy một lần, không lưu trong repo. **Expected:** đủ 20 sản phẩm, từng trường khớp file.
+
+- **Actual:** 20/20 khớp tên, mô tả, SKU, giá; `price_vnd` là bigint, `image_urls` là mảng JSON chuỗi, tồn khớp sổ kho, ảnh WebP mở được. Giá dạng chữ, giá dưới 1.000, danh mục lạ, trường thừa đều 422. Shop 2 đọc, ẩn, tải ảnh vào shop 1 đều 404.
+- Lỗi đã sửa: tải ảnh trên local luôn 503 vì `asset_ready` không nhận URL Storage local (migration `20261213100000`).
+- Giới hạn: file không có tồn kho (đặt 20), danh mục đưa về `Home_and_Kitchen`, đơn vị không có chỗ lưu. Chưa thử tìm từ khóa trên marketplace. Hosted cần chủ dự án đặt `MARKETPLACE_SERVICE_KEY` trên Vercel trước khi tải ảnh được.

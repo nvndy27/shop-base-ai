@@ -32,14 +32,16 @@ export async function uploadImage(request:Request,shop:string){
   if(!id.safeParse(shop).success||new URL(request.url).search)throw new AppError(422,'VALIDATION_ERROR','ID không hợp lệ.');
   const session=await authenticate(request);await identityService(session).requireShopPermission(shop,'catalog:write');
   const keyFile=process.env.MARKETPLACE_SERVICE_KEY_FILE;
-  if(!keyFile)throw new AppError(503,'SERVICE_UNAVAILABLE','Upload ảnh chưa được cấu hình trên server.');
+  // Vercel has no secret files: the key may come from a server-only variable instead.
+  const inlineKey=process.env.MARKETPLACE_SERVICE_KEY?.trim();
+  if(!inlineKey&&!keyFile)throw new AppError(503,'SERVICE_UNAVAILABLE','Upload ảnh chưa được cấu hình trên server.');
   if(!/^image\/(jpeg|png|webp)$/.test(request.headers.get('content-type')||''))throw new AppError(422,'INVALID_IMAGE','Định dạng ảnh không được hỗ trợ.');
   const reader=request.body?.getReader();if(!reader)throw new AppError(422,'INVALID_IMAGE','Thiếu ảnh.');
   let size=0;const chunks:Uint8Array[]=[];
   try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>5242880){await reader.cancel();throw new AppError(422,'INVALID_IMAGE','Ảnh vượt 5 MB.');}chunks.push(value);}}finally{reader.releaseLock();}
   const asset=z.object({id,path:z.string().regex(/^[0-9a-f-]+\/[0-9a-f-]+\.webp$/)}).parse(await commerceRpc(request,'asset_init',{shop_id:shop}));
   const bytes=await sanitizeImage(Buffer.concat(chunks));
-  const key=(await readFile(keyFile,'utf8')).trim();
+  const key=inlineKey||(await readFile(keyFile!,'utf8')).trim();
   const storage=createClient(config.SUPABASE_URL,key,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(15000)})}});
   const bucket=storage.storage.from('course-product-images');
   const result=await bucket.upload(asset.path,bytes,{contentType:'image/webp',upsert:false});

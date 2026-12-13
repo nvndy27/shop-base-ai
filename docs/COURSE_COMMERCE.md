@@ -74,7 +74,7 @@ Worker không tự chạy nền nếu chưa cấu hình. Cấu hình môi trư�
 
 ```text
 SUPABASE_URL
-MARKETPLACE_SERVICE_KEY_FILE
+MARKETPLACE_SERVICE_KEY_FILE   # hoặc MARKETPLACE_SERVICE_KEY khi deploy Vercel (biến server, không thêm tiền tố public)
 ELASTIC_URL
 ELASTIC_CA_FILE
 ELASTIC_MARKETPLACE_WORKER_KEY_FILE
