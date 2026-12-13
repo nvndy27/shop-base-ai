@@ -301,6 +301,16 @@ async function verifyInputRules({ manager, sales }) {
     expect(`KT02 rejects category code ${JSON.stringify(bad)}`, await bff("categories", {
       method: "POST", token: manager.token, body: { code: bad, name: "Invalid code" } }), 422, "VALIDATION_ERROR");
   }
+  expect("KT02 rejects SKU longer than 40 chars", await bff("products", {
+    method: "POST", token: manager.token, body: { sku: "S".repeat(41), category_id: fixture.categoryId, name: "Invalid sku", unit: "each", current_price: 1000 } }), 422, "VALIDATION_ERROR");
+  const raceCode = `RACE${tag}`;
+  const race = await Promise.all([1, 2].map(() => bff("categories", {
+    method: "POST", token: manager.token, body: { code: raceCode, name: `Race ${raceCode}` } })));
+  const raceStatus = race.map((r) => r.response.status).sort();
+  check("KT02 concurrent same-code create: one 201, one 409 DUPLICATE",
+    raceStatus[0] === 201 && raceStatus[1] === 409 && race.some((r) => r.data?.error?.code === "DUPLICATE"), raceStatus.join(","));
+  const raceWinner = race.find((r) => r.response.status === 201);
+  expect("KT02 cleanup deletes the race category", await bff(`categories/${raceWinner.data.id}`, { method: "DELETE", token: manager.token }), 200);
   const digits = String(Math.floor(Math.random() * 90000000) + 10000000);
   const body = { code: `KP${tag}`, full_name: "Phone Fixture", phone: `09${digits.slice(0, 2)} ${digits.slice(2, 5)} ${digits.slice(5)}`, email: "", address: "Local test fixture" };
   const first = await bff("customers", { method: "POST", token: sales.token, body });
@@ -349,12 +359,39 @@ async function verifyOrders({ manager, sales, warehouse, unstaffed }) {
   check("KT11 (gửi lại tuần tự) confirm retry deducts stock once", await stock() === 1, `quantity=${await stock()}`);
   expectStatus("KT15 confirmed order content is locked", await bff(`orders/${first.data.id}`, { method: "PUT", token: sales.token,
     body: { request_key: randomUUID(), note: "x" } }), 409, "ORDER_LOCKED");
+  const ledger = async () => (await bff(`inventory/movements?warehouse_id=${fixture.warehouseId}&product_id=${fixture.productId}`, { token: manager.token })).data?.total;
+  const afterConfirm = await ledger();
+  await command(first.data.id, "confirm");
+  check("KT11 confirm resent with a new key adds no stock or ledger change", await stock() === 1 && await ledger() === afterConfirm, `quantity=${await stock()} ledger=${await ledger()}`);
+  const racing = await bff("orders", { method: "POST", token: sales.token, body: draft("OR", 1) });
+  const racingBefore = await ledger();
+  const racers = await Promise.all([1, 2].map(() => command(racing.data.id, "confirm")));
+  check("KT11 concurrent confirm: both succeed, stock debited once, one SALE",
+    racers.every((r) => r.response.status === 200) && await stock() === 0 && await ledger() === racingBefore + 1,
+    `statuses=${racers.map((r) => r.response.status)} quantity=${await stock()} ledger=${await ledger()}`);
+  await command(racing.data.id, "cancel");
+  expectStatus("KT15 confirmed order rejects line, warehouse and customer edits", await bff(`orders/${first.data.id}`, { method: "PUT", token: sales.token,
+    body: { request_key: randomUUID(), warehouse_id: fixture.warehouseId, customer_id: fixture.customerId, items: [{ product_id: fixture.productId, quantity: 1 }] } }), 409, "ORDER_LOCKED");
+  expectStatus("KT15 confirmed order rejects price refresh", await command(first.data.id, "refresh-prices"), 409, "ORDER_LOCKED");
   const second = await bff("orders", { method: "POST", token: sales.token, body: draft("OB", 2) });
   expectStatus("KT10 (một dòng) insufficient stock blocks confirm", await command(second.data.id, "confirm"), 409, "INSUFFICIENT_STOCK");
   expectStatus("KT13 cancel confirmed order", await command(first.data.id, "cancel"), 200);
   check("KT13 cancel restores stock", await stock() === 3, `quantity=${await stock()}`);
+  const afterCancel = await ledger();
+  const cancelled = await command(first.data.id, "cancel");
+  check("KT13 repeated cancel restores stock only once", cancelled.response.status === 200 && await stock() === 3 && await ledger() === afterCancel,
+    `HTTP ${cancelled.response.status} quantity=${await stock()} ledger=${await ledger()}`);
+  check("KT13 keeps confirmed_at and sets cancelled_at", Boolean(cancelled.data?.confirmed_at) && Boolean(cancelled.data?.cancelled_at),
+    `confirmed_at=${cancelled.data?.confirmed_at} cancelled_at=${cancelled.data?.cancelled_at}`);
   await command(second.data.id, "confirm");
-  expectStatus("Complete confirmed order", await command(second.data.id, "complete"), 200);
+  const completed = await command(second.data.id, "complete");
+  expectStatus("Complete confirmed order", completed, 200);
+  check("KT15 completed_at is not before confirmed_at", Date.parse(completed.data?.completed_at) >= Date.parse(completed.data?.confirmed_at),
+    `confirmed_at=${completed.data?.confirmed_at} completed_at=${completed.data?.completed_at}`);
+  const beforeResend = await ledger();
+  const resent = await command(second.data.id, "complete");
+  check("KT15 complete resent changes neither stock nor ledger", resent.response.status === 200 && await stock() === 1 && await ledger() === beforeResend,
+    `HTTP ${resent.response.status} quantity=${await stock()} ledger=${await ledger()}`);
   expectStatus("KT15 completed order cannot be cancelled", await command(second.data.id, "cancel"), 409, "INVALID_TRANSITION");
   check("Completion does not deduct again", await stock() === 1, `quantity=${await stock()}`);
   const third = await bff("orders", { method: "POST", token: sales.token, body: draft("OC", 1) });
