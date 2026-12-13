@@ -399,7 +399,7 @@ async function verifyOrders({ manager, sales, warehouse, unstaffed }) {
   expectStatus("Deleted order is 404", await bff(`orders/${third.data.id}`, { token: sales.token }), 404, "NOT_FOUND");
 }
 
-// KT06–KT19, KT26, KT28 through the BFF with real JWTs. Stock and ledger are read
+// KT01, KT02, KT06–KT22, KT26–KT28 through the BFF with real JWTs. Stock and ledger are read
 // straight from PostgreSQL so every assertion sees committed state.
 async function verifyOrderCases({ manager, sales, warehouse }) {
   const sqlRows = (q) => psql(q).stdout.trim().split(/\r?\n/).filter(Boolean);
@@ -543,7 +543,7 @@ async function verifyOrderCases({ manager, sales, warehouse }) {
   const padded = await post("categories", manager.token, { code: `  ${code("KZ").padEnd(20, "X")}  `, name: "KT padded code" });
   check("20-character code with outer spaces is accepted", padded.response.status === 201 && padded.data.code.length === 20, `HTTP ${padded.response.status}`);
   const usedCustomer = await bff(`customers/${x.id}`, { method: "DELETE", token: sales.token });
-  check("deleting a customer with orders suggests deactivating", usedCustomer.response.status === 409 && usedCustomer.data.error.message.includes("Ngừng"), `HTTP ${usedCustomer.response.status}`);
+  check("KT21 deleting a customer with orders suggests deactivating", usedCustomer.response.status === 409 && usedCustomer.data.error.message.includes("Ngừng"), `HTTP ${usedCustomer.response.status}`);
 
   // KT21 / KT22: referenced rows cannot be deleted; an empty warehouse stays active while an order is CONFIRMED.
   for (const [what, row] of [["products", a], ["warehouses", k1]]) {
@@ -662,6 +662,66 @@ async function verifyOrderCases({ manager, sales, warehouse }) {
     pair.filter((r) => r.response.status === 200).length === 1 && stock(k1, g) === 1 && decreases === "1", `HTTP ${pair.map((r) => r.response.status).join("/")} stock=${stock(k1, g)}`);
   const reused = await post("inventory/movements", warehouse.token, { warehouse_id: k1.id, product_id: g.id, movement_type: "IN", quantity_delta: 7, reason: `KT stock ${tag}`, request_key: inKey });
   check("KT28 reused request_key with other quantity conflicts and stock stays 1", reused.response.status === 409 && reused.data?.error?.code === "IDEMPOTENCY_CONFLICT" && stock(k1, g) === 1, `HTTP ${reused.response.status} ${reused.data?.error?.code}`);
+
+  // KT01: a SKU differing only in case and outer spaces is the same SKU.
+  const sku = code("SP-");
+  const skuBody = (value) => ({ sku: value, category_id: category.id, name: "KT01", unit: "cái", current_price: 1000 });
+  const upper = await post("products", manager.token, skuBody(` ${sku.toLowerCase()} `));
+  if (upper.response.status === 201) made.products.push(upper.data.id);
+  check("KT01 a valid SKU is trimmed and stored in upper case", upper.response.status === 201 && upper.data.sku === sku, `HTTP ${upper.response.status}`);
+  expect("KT01 the same SKU in lower case with spaces is a duplicate", await post("products", manager.token, skuBody(` ${sku.toLowerCase()} `)), 409, "DUPLICATE");
+  check("KT01 only one product is stored", sqlOne(`select count(*) from sales.products where upper(trim(sku))='${sku}'`) === "1", "rows=1");
+
+  // KT20: A=5, then +3, -2, -1 with their own keys; a resend changes nothing; the ledger cannot be edited.
+  const move = (w, p, movement_type, quantity_delta, request_key = randomUUID()) => post("inventory/movements", warehouse.token,
+    { warehouse_id: w.id, product_id: p.id, movement_type, quantity_delta, reason: `KT move ${movement_type}`, request_key });
+  const moves = (p) => sqlRows(`select movement_type||':'||quantity_delta||':'||reason from sales.stock_movements where product_id=${uuid(p.id)} order by occurred_at`);
+  const h = await product(1000); await stockIn(k1, h, 5);
+  const outKey = randomUUID(); const seen = [];
+  for (const [type, delta, key] of [["IN", 3], ["OUT", -2, outKey], ["ADJUSTMENT", -1]]) { await move(k1, h, type, delta, key); seen.push(stock(k1, h)); }
+  check("KT20 stock goes 8, 6, 5 with three signed movements and reasons", seen.join() === "8,6,5" &&
+    moves(h).slice(1).join() === "IN:3:KT move IN,OUT:-2:KT move OUT,ADJUSTMENT:-1:KT move ADJUSTMENT", `stock=${seen.join()}`);
+  const again = await move(k1, h, "OUT", -2, outKey);
+  check("KT20 resending one movement returns the old result", again.response.status === 200 && again.data.replayed === true && stock(k1, h) === 5 && moves(h).length === 4, `HTTP ${again.response.status} stock=${stock(k1, h)}`);
+  for (const type of ["OUT", "ADJUSTMENT"]) expect(`KT20 ${type} below zero is refused`, await move(k1, h, type, -6), 409, "INSUFFICIENT_STOCK");
+  for (const sql of ["update sales.stock_movements set reason='x'", "delete from sales.stock_movements"]) {
+    const r = psql(`${sql} where product_id=${uuid(h.id)}`, true);
+    check(`KT20 ledger refuses ${sql.split(" ")[0]}`, r.status !== 0 && r.stderr.includes("STOCK_MOVEMENTS_IMMUTABLE") && moves(h).length === 4, "STOCK_MOVEMENTS_IMMUTABLE");
+  }
+
+  // KT21: allocation with history stays; deleting a draft removes the order and its lines only.
+  expect("KT21 refuses deleting inventory with movements", await bff("inventory", { method: "DELETE", token: warehouse.token, body: { warehouse_id: k1.id, product_id: h.id } }), 409);
+  const o21 = (await draft(k1, x, [{ product_id: h.id, quantity: 1 }])).data;
+  const gone = await bff(`orders/${o21.id}`, { method: "DELETE", token: sales.token, body: { request_key: randomUUID() } });
+  const left = sqlOne(`select (select count(*) from sales.orders where id=${uuid(o21.id)})+(select count(*) from sales.order_items where order_id=${uuid(o21.id)})`);
+  check("KT21 deleting a draft removes order and lines, stock unchanged", gone.response.status === 200 && left === "0" && stock(k1, h) === 5, `HTTP ${gone.response.status} rows=${left} stock=${stock(k1, h)}`);
+
+  // KT22: each inactive reference blocks a new confirm; a warehouse in use cannot stop; a stopped one takes no movements.
+  const setActive = (path, row, is_active) => bff(`${path}/${row.id}/active`, { method: "PATCH", token: manager.token, body: { is_active } });
+  const o22b = (await draft(k1, x, [{ product_id: h.id, quantity: 1 }])).data;
+  for (const [path, row, error] of [["customers", x, "CUSTOMER_INACTIVE"], ["products", h, "PRODUCT_INACTIVE"], ["categories", category, "CATEGORY_INACTIVE"]]) {
+    await setActive(path, row, false);
+    const r = await command(o22b, "confirm");
+    await setActive(path, row, true);
+    check(`KT22 inactive ${path} blocks confirm`, r.response.status === 409 && r.data?.error?.code === error && (await get(o22b)).status === "DRAFT" && stock(k1, h) === 5, `HTTP ${r.response.status} ${r.data?.error?.code}`);
+  }
+  const k4 = await warehouseRow(); await stockIn(k4, h, 1);
+  expect("KT22 a warehouse with stock cannot be stopped", await setActive("warehouses", k4, false), 409, "WAREHOUSE_IN_USE");
+  await move(k4, h, "OUT", -1);
+  const o22c = (await draft(k4, x, [{ product_id: h.id, quantity: 1 }])).data;
+  expect("KT22 an empty warehouse with a draft cannot be stopped", await setActive("warehouses", k4, false), 409, "WAREHOUSE_IN_USE");
+  await command(o22c, "cancel");
+  expect("KT22 the warehouse stops once empty and unused", await setActive("warehouses", k4, false), 200);
+  for (const [type, delta] of [["IN", 1], ["OUT", -1], ["ADJUSTMENT", 1]]) expect(`KT22 a stopped warehouse refuses ${type}`, await move(k4, h, type, delta), 409, "WAREHOUSE_INACTIVE");
+
+  // KT27: a failure between the stock update and the ledger insert undoes both.
+  for (const [type, delta] of [["IN", 3], ["ADJUSTMENT", -1]]) {
+    const key = randomUUID(); let r;
+    addFaultTrigger(key);
+    try { r = await move(k1, h, type, delta, key); } finally { removeFaultTrigger(); }
+    check(`KT27 injected ${type} failure: stock stays 5, no movement`, r.response.status >= 400 && stock(k1, h) === 5 &&
+      sqlOne(`select count(*) from sales.stock_movements where request_key='${key}'`) === "0", `HTTP ${r.response.status} stock=${stock(k1, h)}`);
+  }
 
   // Ledger rows are immutable, so fixtures are only deactivated.
   for (const id of made.products) await bff(`products/${id}/active`, { method: "PATCH", token: manager.token, body: { is_active: false } });

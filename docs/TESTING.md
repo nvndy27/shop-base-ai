@@ -254,3 +254,12 @@ Nguồn: `ShopBase_20_san_pham_gia_dung_test.xlsx`. **Môi trường:** Supabase
 - Giới hạn: file không có tồn kho (đặt 20), danh mục đưa về `Home_and_Kitchen`, đơn vị không có chỗ lưu. Hosted cần chủ dự án đặt `MARKETPLACE_SERVICE_KEY` trên Vercel trước khi tải ảnh được.
 - Người mua (local, qua giao diện): tìm, thêm giỏ và đặt một đơn COD hai shop đạt. Tìm marketplace khi Elasticsearch tắt chuyển sang đọc PostgreSQL; bảy từ khóa thử cho cùng tập kết quả với Elasticsearch. Trang chủ hiện thêm mục sản phẩm từ các shop khi có từ khóa.
 - Web demo (13/12/2026): hai shop thử nghiệm, 20 sản phẩm đăng qua giao diện thật và được duyệt bằng tài khoản kiểm duyệt có MFA; tên, mô tả, giá, tồn và ảnh WebP khớp file nguồn; shop khác bị từ chối 404. Chưa thử đặt đơn marketplace trên web demo.
+
+## Nghiệm thu KT01–KT28 trên local — 13/12/2026
+
+Supabase local (PostgreSQL 17.11, 20 migration), Elasticsearch 9.5.4, BFF `next dev`, JWT thật, dữ liệu giả. **Expected:** mọi ca đạt. **Actual:**
+
+- `node scripts/verify-sales-supabase-local.mjs`: **169/169**, gồm KT01–KT22 và KT26–KT28. Bổ sung bước còn thiếu của KT01, KT20, KT21 (xóa phân bổ có lịch sử, xóa nháp), KT22 (khách/sản phẩm/danh mục ngừng, kho còn hàng hoặc còn nháp, kho đã ngừng) và KT27.
+- `node scripts/verify-sales-search-local.mjs`: **20/20**, KT23–KT25, có tắt container Elasticsearch và `reload` hai lần. Lượt đầu dừng ở bước chờ khởi động lại vì container không có healthcheck; đã đổi sang chờ một lượt tìm kiếm trả 200.
+
+Các ca chạy qua API, dùng sản phẩm và đơn riêng nhưng chung một lượt chạy. Chưa chạy trên hosted: KT01–KT22, KT26–KT28 và phần `reload` hai lần của KT25.
