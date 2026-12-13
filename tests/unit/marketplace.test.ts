@@ -2,7 +2,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { afterEach,describe,expect,it,vi } from 'vitest';
 import { inputs } from '../../apps/web/src/server/commerce/contracts';
-import { marketplaceSearchQuery } from '../../apps/web/src/server/commerce/elasticsearch';
+import { marketplaceSearch, marketplaceSearchQuery } from '../../apps/web/src/server/commerce/elasticsearch';
 import { createMarketplaceFallbackSearch } from '../../apps/web/src/server/commerce/fallback';
 import { createCommerceHandler } from '../../apps/web/src/server/commerce/http';
 import { sanitizeImage } from '../../apps/web/src/server/commerce/images';
@@ -63,5 +63,18 @@ describe('Commerce API boundaries',()=>{
     await expect(sanitizeImage(Buffer.alloc(5242881))).rejects.toMatchObject({code:'INVALID_IMAGE'});
     const image=await sanitizeImage(png),metadata=await sharp(image).metadata();
     expect(metadata.format).toBe('webp');expect(metadata.exif).toBeUndefined();expect(metadata.orientation).toBeUndefined();
+  });
+});
+
+describe('marketplace search failure log',()=>{
+  afterEach(()=>{vi.unstubAllEnvs();vi.restoreAllMocks();});
+  it('logs only when the index is configured',async()=>{
+    const log=vi.spyOn(console,'error').mockImplementation(()=>{});
+    vi.stubEnv('ELASTIC_MARKETPLACE_SEARCH_KEY_FILE','');
+    await expect(marketplaceSearch({q:'a'})).rejects.toMatchObject({status:503});
+    expect(log).not.toHaveBeenCalled();
+    vi.stubEnv('ELASTIC_MARKETPLACE_SEARCH_KEY_FILE','/nonexistent');vi.stubEnv('ELASTIC_CA_FILE','/nonexistent');
+    await expect(marketplaceSearch({q:'a'})).rejects.toMatchObject({status:503});
+    expect(log).toHaveBeenCalledWith('marketplace_search_failed',expect.stringContaining('ENOENT'));
   });
 });
