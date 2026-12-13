@@ -253,3 +253,4 @@ Nguồn: `ShopBase_20_san_pham_gia_dung_test.xlsx`. **Môi trường:** Supabase
 - Lỗi đã sửa: tải ảnh trên local luôn 503 vì `asset_ready` không nhận URL Storage local (migration `20261213100000`).
 - Giới hạn: file không có tồn kho (đặt 20), danh mục đưa về `Home_and_Kitchen`, đơn vị không có chỗ lưu. Hosted cần chủ dự án đặt `MARKETPLACE_SERVICE_KEY` trên Vercel trước khi tải ảnh được.
 - Người mua (local, qua giao diện): tìm, thêm giỏ và đặt một đơn COD hai shop đạt. Tìm marketplace khi Elasticsearch tắt chuyển sang đọc PostgreSQL; bảy từ khóa thử cho cùng tập kết quả với Elasticsearch. Trang chủ hiện thêm mục sản phẩm từ các shop khi có từ khóa.
+- Web demo (13/12/2026): hai shop thử nghiệm, 20 sản phẩm đăng qua giao diện thật và được duyệt bằng tài khoản kiểm duyệt có MFA; tên, mô tả, giá, tồn và ảnh WebP khớp file nguồn; shop khác bị từ chối 404. Chưa thử đặt đơn marketplace trên web demo.
