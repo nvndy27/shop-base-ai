@@ -144,7 +144,8 @@ async function main() {
   await bff(`orders/${spare.id}`, { method: 'DELETE', body: { request_key: randomUUID() } });
   run('docker', ['start', esContainer]);
   for (let i = 0; ; i += 1) {
-    if (run('docker', ['inspect', '-f', '{{.State.Health.Status}}', esContainer]).stdout.trim() === 'healthy') break;
+    // Not the container health status: a container created without compose has no healthcheck.
+    if (await esCall('data/sales-search/.search.key', 'GET', '/sales-products/_search').catch(() => 0) === 200) break;
     if (i > 120) throw new Error('Elasticsearch did not recover');
     await sleep(2000);
   }
