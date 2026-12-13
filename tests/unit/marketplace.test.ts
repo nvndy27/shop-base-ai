@@ -53,6 +53,27 @@ describe('Commerce API boundaries',()=>{
     expect((await search({q:'no'})).total).toBe(0);expect((await search({q:'!!!'})).total).toBe(0);
     expect((await search({q:'chảo',page:2})).ids).toHaveLength(0);expect((await search({sort:'price_asc',page:2})).ids).toEqual([pid(25),pid(26)]);
   });
+  it('fallback reads the catalog once per 30 s and drops products repeated across pages',async()=>{
+    const pid=(n:number)=>`30000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+    const make=(n:number)=>({id:pid(n),shop_id:shop,shop_name:'S',title:'Chảo',description:'',category:'All_Beauty',status:'published',version:1,image_urls:[],variants:[{id:pid(1000+n),sku:'S',name:'N',price_vnd:1000,active:true,version:1,on_hand:1,reserved:0,available:1}]});
+    // Page 2 starts with the last product of page 1, as after a publish between the two reads.
+    const pages=[Array.from({length:24},(_,i)=>make(i+1)),[make(24),make(25)]];
+    const rpc=vi.fn(async(_request:unknown,_op:unknown,input:unknown)=>({items:pages[(input as {page:number}).page-1]??[],total:26}));
+    const search=createMarketplaceFallbackSearch(rpc);
+    const now=vi.spyOn(Date,'now').mockReturnValue(0);
+    expect((await Promise.all([search({q:'chảo'}),search({q:'chảo'})])).map(r=>r.total)).toEqual([25,25]);
+    expect(rpc).toHaveBeenCalledTimes(2);
+    now.mockReturnValue(31_000);await search({q:'chảo'});
+    expect(rpc).toHaveBeenCalledTimes(4);
+  });
+  it('sharp dependencies that Vercel bundles are the hoisted versions sharp asks for',()=>{
+    const require=createRequire(resolve(process.cwd(),'node_modules/.pnpm/node_modules/sharp/package.json'));
+    const hoisted=resolve(process.cwd(),'node_modules/.pnpm/node_modules');
+    const semver=require(resolve(hoisted,'semver')) as {satisfies:(version:string,range:string)=>boolean};
+    const {dependencies}=require(resolve(hoisted,'sharp/package.json')) as {dependencies:Record<string,string>};
+    for(const [name,range] of Object.entries(dependencies))
+      expect(semver.satisfies((require(resolve(hoisted,name,'package.json')) as {version:string}).version,range),name).toBe(true);
+  });
   it('real decoder rejects SVG, fake MIME/garbage and oversized bytes; outputs metadata-free WebP',async()=>{
     const root=process.cwd();const require=createRequire(resolve(root,'apps/web/package.json'));const sharpRequire=createRequire(require.resolve('next/package.json'));
     const sharp=sharpRequire('sharp') as (input:Buffer|{create:{width:number;height:number;channels:3;background:string}})=>{png:()=>{toBuffer:()=>Promise<Buffer>};metadata:()=>Promise<{format:string;exif?:Buffer;orientation?:number}>};

@@ -61,6 +61,8 @@ async function setup() {
   if (process.argv.includes('--restart')) await run('pnpm', [...cli, 'stop']);
   console.log('Đang khởi động Supabase local; lượt đầu cần tải Docker images.');
   await run('pnpm', [...cli, 'start', '--network-id', network]);
+  await run('docker', ['exec', 'supabase_db_shop-base-ai-local', 'psql', '-U', 'postgres', '-v', 'ON_ERROR_STOP=1',
+    '-c', 'insert into private.local_asset_urls values (true) on conflict do nothing']);
   const status = await run('pnpm', [...cli, 'status', '--output', 'json']);
   const state = JSON.parse(status.slice(status.indexOf('{'), status.lastIndexOf('}') + 1));
   if (state.API_URL !== 'http://127.0.0.1:54321' || !state.ANON_KEY || !state.SERVICE_ROLE_KEY) throw new Error('Supabase local status không đúng cấu hình dự kiến.');
