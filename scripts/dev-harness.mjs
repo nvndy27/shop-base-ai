@@ -38,7 +38,7 @@ export function devHarness() {
   }
   async function actor(name) {
     const email = `acceptance-${runId}-${name}@example.test`;
-    const password = `${randomUUID()}-${randomUUID()}`;
+    const password = randomUUID(); // Supabase Auth rejects more than 72 characters.
     const client = newClient();
     const data = checked(await client.auth.signUp({ email, password }), 'Password signup');
     assert.ok(data.session, 'Dev phải cấp phiên signup, không yêu cầu gửi email');

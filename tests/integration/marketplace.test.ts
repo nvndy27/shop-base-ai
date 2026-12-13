@@ -31,6 +31,7 @@ describe('Persisted course marketplace: money, stock and authorization',()=>{
     db=await createDatabase();
     await db.exec(await readFile(new URL('../../supabase/migrations/202610030003_marketplace_cod.sql',import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../../supabase/migrations/202610120001_email_password_cod.sql',import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../../supabase/migrations/20261213100000_marketplace_local_image_url.sql',import.meta.url),'utf8'));
     a=await publish(shops.a,users.sellerA); b=await publish(shops.b,users.sellerB);
     await setActor(db,users.buyerA);
     address=(await db.query<{result:{id:string}}>('select public.create_address($1) result',[addressFixture])).rows[0]!.result.id;
@@ -138,7 +139,12 @@ describe('Persisted course marketplace: money, stock and authorization',()=>{
     await setActor(db,users.sellerA);const asset=await rpc<{id:string;path:string}>('asset_init',{shop_id:shops.a});
     const url=`https://testproject.supabase.co/storage/v1/object/public/course-product-images/${asset.path}`;
     await expect(db.query("select public.marketplace_worker('asset_ready',$1)",[{id:asset.id,url}])).rejects.toMatchObject({code:'42501'});
-    await db.exec('reset role; set role service_role');await db.query("select public.marketplace_worker('asset_ready',$1)",[{id:asset.id,url}]);
+    await db.exec('reset role; set role service_role');
+    const stored=`/storage/v1/object/public/course-product-images/${asset.path}`;
+    await db.query("select public.marketplace_worker('asset_ready',$1)",[{id:asset.id,url:`http://127.0.0.1:54321${stored}`}]);
+    for(const host of ['http://testproject.supabase.co','http://127.0.0.1:9999','https://evil.example'])
+      await expect(db.query("select public.marketplace_worker('asset_ready',$1)",[{id:asset.id,url:host+stored}])).rejects.toMatchObject({code:'22023'});
+    await db.query("select public.marketplace_worker('asset_ready',$1)",[{id:asset.id,url}]);
     await db.exec('reset role');await db.query("update public.shops set status='active' where id=$1",[shops.b]);
     await setActor(db,users.sellerB);await expect(rpc('seller_create',{...input,shop_id:shops.b,image_urls:[url]})).rejects.toMatchObject({message:'INVALID_IMAGE'});
     await setActor(db,users.sellerA);expect((await rpc<Product>('seller_create',{...input,shop_id:shops.a,image_urls:[url]})).id).toBeTruthy();
