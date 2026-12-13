@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach,describe,expect,it,vi } from 'vitest';
 import { inputs } from '../../apps/web/src/server/commerce/contracts';
 import { marketplaceSearchQuery } from '../../apps/web/src/server/commerce/elasticsearch';
+import { createMarketplaceFallbackSearch } from '../../apps/web/src/server/commerce/fallback';
 import { createCommerceHandler } from '../../apps/web/src/server/commerce/http';
 import { sanitizeImage } from '../../apps/web/src/server/commerce/images';
 
@@ -38,6 +39,19 @@ describe('Commerce API boundaries',()=>{
     const query=marketplaceSearchQuery({q:'nước hoa',category:'All_Beauty',sort:'price_asc',page:1});
     expect(query._source).toBe(false);expect(query.query.bool.filter).toContainEqual({term:{visible:true}});
     expect(query.query.bool.filter).toContainEqual({term:{category:'All_Beauty'}});
+  });
+  it('database search matches whole words without accents, sorts by price and reads every page',async()=>{
+    const pid=(n:number)=>`30000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
+    const make=(n:number,title:string,description='',price_vnd=1000*n)=>({id:pid(n),shop_id:shop,shop_name:'Shop',title,description,category:'Home_and_Kitchen',
+      image_urls:['https://m.media-amazon.com/images/I/a.jpg'],version:1,status:'published',variants:[{id:pid(n),sku:'S',name:'V',price_vnd,version:1,active:true,available:1,on_hand:null}]});
+    const all=[make(1,'Đèn bàn','Để nơi dễ thấy'),make(2,'Nồi inox',''),...Array.from({length:23},(_,i)=>make(i+3,'Chảo')),make(26,'Nồi chiên không dầu')];
+    const rpc=vi.fn(async(_request:unknown,_op:unknown,input:unknown)=>{const page=(input as {page:number}).page;return {items:all.slice((page-1)*24,page*24),total:all.length};});
+    const search=createMarketplaceFallbackSearch(rpc);
+    expect(await search({q:'noi'})).toEqual({ids:[pid(2),pid(26),pid(1)],total:3});
+    expect((await search({q:'nồi',sort:'price_desc'})).ids).toEqual([pid(26),pid(2),pid(1)]);
+    expect(await search({q:'noi chien khong dau'})).toEqual({ids:[pid(26)],total:1});
+    expect((await search({q:'no'})).total).toBe(0);expect((await search({q:'!!!'})).total).toBe(0);
+    expect((await search({q:'chảo',page:2})).ids).toHaveLength(0);expect((await search({sort:'price_asc',page:2})).ids).toEqual([pid(25),pid(26)]);
   });
   it('real decoder rejects SVG, fake MIME/garbage and oversized bytes; outputs metadata-free WebP',async()=>{
     const root=process.cwd();const require=createRequire(resolve(root,'apps/web/package.json'));const sharpRequire=createRequire(require.resolve('next/package.json'));

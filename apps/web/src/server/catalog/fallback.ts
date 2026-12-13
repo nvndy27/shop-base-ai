@@ -7,7 +7,7 @@ let cachedProducts: Product[] | null = null;
 let cacheExpires = 0;
 let loadingProducts: Promise<Product[]> | null = null;
 
-function normalize(value: string) {
+export function normalize(value: string) {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLocaleLowerCase('vi');
 }
 

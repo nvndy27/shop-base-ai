@@ -326,3 +326,8 @@
 
 .catalog-pagination { display:flex; align-items:center; justify-content:center; gap:16px; margin:28px 0; }
 .catalog-pagination button { min-height:44px; border-radius:14px; }
+
+.home-shop-results { display: grid; gap: var(--spacing-16); justify-items: start; margin-bottom: var(--spacing-16); }
+.home-shop-results .product-grid { width: 100%; }
+.home-shop-results h2 { font-size: 1.5rem; }
+.home-shop-results h2:last-child { margin-top: var(--spacing-16); }
