@@ -7,12 +7,25 @@ import { createSalesElasticClient } from './elasticsearch';
 export async function salesRpc(request: Request, p_input: Record<string,unknown>): Promise<unknown> {
  const client=userClient(readConfig(),request.headers.get('authorization')!.slice(7));
  const {table,...orderInput} = p_input;
+ if (table === 'me') {
+  const {data,error}=await client.rpc('sales_whoami');
+  if (error) throw databaseError(error);
+  return data;
+ }
  const rpcName = table === 'orders' ? 'sales_order_api' :
   ['inventory','stock_movements'].includes(String(table)) ? 'sales_inventory_api' : 'sales_api';
  const {data,error}=await client.rpc(rpcName,{p_input: table === 'orders' ? orderInput : p_input});
  if (error) {
+  if (error.code === '23503' && p_input.op === 'delete') {
+   throw new AppError(409,'REFERENCE_CONFLICT','Không xóa được vì đã có dữ liệu liên quan. Hãy dùng “Ngừng” thay cho xóa.');
+  }
   if (error.code === '23503') throw new AppError(409,'REFERENCE_CONFLICT','Dữ liệu đang được tham chiếu hoặc tham chiếu không tồn tại.');
-  if (error.code === '23505') throw new AppError(409,'DUPLICATE','Mã, SKU hoặc điện thoại đã tồn tại.');
+  if (error.code === '23505') {
+   // Constraint names only; the duplicated value stays out of the response.
+   const field = error.message.match(/_(code|sku|phone)_key/)?.[1];
+   const label = field === 'phone' ? 'Số điện thoại' : field === 'sku' ? 'SKU' : field === 'code' ? 'Mã' : 'Mã, SKU hoặc điện thoại';
+   throw new AppError(409,'DUPLICATE',`${label} đã tồn tại, kể cả ở bản ghi đã ngừng.`);
+  }
   if (error.code === 'P0001') {
    const conflicts: Record<string,[string,string]> = {
     IDEMPOTENCY_CONFLICT:['IDEMPOTENCY_CONFLICT','Khóa yêu cầu đã được dùng với nội dung khác.'],
@@ -27,11 +40,19 @@ export async function salesRpc(request: Request, p_input: Record<string,unknown>
     CATEGORY_INACTIVE:['CATEGORY_INACTIVE','Danh mục đang ngừng hoạt động.'],
     ORDER_LOCKED:['ORDER_LOCKED','Đơn không còn ở trạng thái nháp nên không sửa được.'],
     INVALID_ORDER_TRANSITION:['INVALID_TRANSITION','Chuyển trạng thái không hợp lệ.'],
+    IMMUTABLE_CODE:['IMMUTABLE_CODE','Không đổi được mã khách hàng sau khi tạo.'],
     INVENTORY_HAS_HISTORY:['INVENTORY_HAS_HISTORY','Không thể bỏ phân bổ khi đã có lịch sử kho.'],
    };
    const conflict=conflicts[error.message];
-   if(conflict) throw new AppError(409,conflict[0],conflict[1]);
+   // The database puts only product SKU and name in `details` for these refusals.
+   if(conflict) throw new AppError(409,conflict[0],error.details ? `${conflict[1]} ${error.details}` : conflict[1]);
    throw new AppError(409,'CONFLICT','Thao tác xung đột với trạng thái dữ liệu hiện tại.');
+  }
+  if (error.code === '23514' && error.message === 'ORDER_LEDGER_MISMATCH') {
+   throw new AppError(409,'ORDER_LEDGER_MISMATCH','Sổ kho của đơn không khớp với số lượng trên đơn. Báo quản lý kiểm tra lịch sử kho trước khi xử lý tiếp.');
+  }
+  if (error.code === '23514' && error.message === 'ORDER_LIMIT_EXCEEDED') {
+   throw new AppError(422,'VALIDATION_ERROR','Đơn vượt giới hạn.',{total:['Dữ liệu không hợp lệ.']});
   }
   if (error.code === '40001' || error.code === '40P01') throw new AppError(409,'RETRY','Dữ liệu đang được cập nhật. Vui lòng thử lại.');
   if (error.code === '22P02' || error.code === '22003' || error.code === '22007') {
@@ -45,8 +66,12 @@ export async function salesRpc(request: Request, p_input: Record<string,unknown>
 export async function salesSearch(request: Request, query: SalesSearchQuery) {
  // A valid JWT is not a staff grant: check it in the database before Elasticsearch can reveal even a count.
  await salesRpc(request,{table:query.group,op:'list',data:{page:1,page_size:1}});
+ const client = userClient(readConfig(), request.headers.get('authorization')!.slice(7));
+ // Rows deleted but not yet synced are excluded in the query, so totals and pages stay consistent.
+ const deleted = await client.rpc('sales_search_deleted', { p_group: query.group });
+ if (deleted.error) throw databaseError(deleted.error);
  const elastic = createSalesElasticClient();
- const hits = await elastic.search(query);
+ const hits = await elastic.search(query, (deleted.data as string[] | null) ?? []);
  if (hits.ids.length === 0) {
   return {
    group: query.group,
@@ -59,7 +84,6 @@ export async function salesSearch(request: Request, query: SalesSearchQuery) {
   };
  }
 
- const client = userClient(readConfig(), request.headers.get('authorization')!.slice(7));
  const rows = await Promise.all(
   hits.ids.map(async (id) => {
    if (query.group === 'orders') {
@@ -91,7 +115,8 @@ export async function salesSearch(request: Request, query: SalesSearchQuery) {
  return {
   group: query.group,
   items: rows.filter((row): row is Record<string, unknown> => row !== null),
-  total: hits.total,
+  // A row deleted while this search runs is dropped above, so do not count it.
+  total: hits.total - rows.filter(row => row === null).length,
   page: query.page,
   page_size: query.page_size,
   took_ms: hits.took_ms,

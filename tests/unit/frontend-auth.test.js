@@ -277,6 +277,11 @@ describe('frontend bearer API contract', () => {
   it('names invalid sales fields and translates network failures', async () => {
     const invalid = vi.fn(async () => Response.json({ error: { code: 'VALIDATION_ERROR', fields: { phone: ['x'] } } }, { status: 422 }));
     await expect(createApi(sdk(), invalid)('/api/v1/sales/customers')).rejects.toThrow('Điện thoại');
+    const nested = vi.fn(async () => Response.json({ error: { code: 'VALIDATION_ERROR', fields: { 'recipient.phone': ['x'], 'items.0.quantity': ['x'] } } }, { status: 422 }));
+    await expect(createApi(sdk(), nested)('/api/v1/sales/orders')).rejects.toThrow(/Điện thoại nhận.*Số lượng/);
+    const short = vi.fn(async () => Response.json({ error: { code: 'INSUFFICIENT_STOCK', message: 'Tồn kho không đủ. SP-1 · Ấm' } }, { status: 409 }));
+    await expect(createApi(sdk(), short)('/api/v1/sales/orders')).rejects.toThrow('SP-1 · Ấm');
+    await expect(createApi(sdk(), short)('/api/v1/sales/orders')).rejects.toMatchObject({ status: 409, code: 'INSUFFICIENT_STOCK' });
     const offline = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
     await expect(createApi(sdk(), offline)('/api/v1/me')).rejects.toThrow('Không kết nối được máy chủ');
     const proxyDown = vi.fn(async () => new Response('', { status: 502 }));

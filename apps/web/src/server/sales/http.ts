@@ -34,6 +34,11 @@ export function createSalesHandler(deps: Dependencies) {
     if (!deps.search) throw new AppError(503,'SEARCH_UNAVAILABLE','Tìm kiếm tạm thời không khả dụng. Vui lòng thử lại.');
     return Response.json(await deps.search(request, parsed), { status: 200, headers });
    }
+   if (url.pathname === '/api/v1/sales/me' && request.method === 'GET') {
+    assertNoQuery(url);
+    await deps.authenticate(request);
+    return Response.json(await deps.rpc(request,{table:'me'}),{status:200,headers});
+   }
    const match = url.pathname.match(/^\/api\/v1\/sales\/(categories|products|customers|warehouses|inventory|orders)(?:\/([^/]+))?(?:\/([^/]+))?$/);
    if (!match) throw new AppError(404,'NOT_FOUND','Không tìm thấy endpoint.');
    if (request.headers.get('origin') && request.headers.get('origin') !== deps.appOrigin()) {
@@ -103,7 +108,8 @@ export function createSalesHandler(deps: Dependencies) {
    });
   } catch (error) {
    const safe = error instanceof AppError ? error :
-    error instanceof z.ZodError ? new AppError(422,'VALIDATION_ERROR','Dữ liệu không hợp lệ.') :
+    error instanceof z.ZodError ? new AppError(422,'VALIDATION_ERROR','Dữ liệu không hợp lệ.',
+     Object.fromEntries(error.issues.map(issue => [issue.path.map(String).join('.') || 'query',['Dữ liệu không hợp lệ.']]))) :
     new AppError(503,'SERVICE_UNAVAILABLE','Dịch vụ chưa khả dụng.');
    return Response.json({error:{code:safe.code,message:safe.message,fields:safe.fields,request_id:requestId}}, {
     status:safe.status,

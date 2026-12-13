@@ -50,7 +50,8 @@ Danh sách rỗng là `items=[]`, không được biến lỗi dịch vụ thàn
 | GET `/inventory` | `page`, `page_size`, `warehouse_id?`, `product_id?` | `{items, page, page_size, total}`; item gồm kho, sản phẩm, quantity, updated_at |
 | POST `/inventory` | `{warehouse_id,product_id}` | `{inventory,created}`; HTTP 201 khi mới phân bổ, 200 nếu cặp đã có |
 | DELETE `/inventory` | `{warehouse_id,product_id}` | `{deleted:true}`; chỉ khi tồn 0 và chưa có ledger |
-| GET `/inventory/movements` | `page`, `page_size`, `warehouse_id?`, `product_id?`, `from?`, `to?` | `{items, page, page_size, total}`; thứ tự occurred_at/id giảm dần |
+| GET `/inventory/movements` | `page`, `page_size`, `warehouse_id?`, `product_id?`, `from?`, `to?`, `order_code?` | `{items, page, page_size, total}`; thứ tự occurred_at/id giảm dần; dòng SALE/CANCEL có `order_code` |
+| GET `/me` | không | `{role}`: `manager`, `sales`, `warehouse` hoặc `null`; chỉ để ẩn nút, quyền vẫn kiểm tại DB |
 | POST `/inventory/movements` | `{warehouse_id,product_id,movement_type,quantity_delta,reason,request_key}` | `{movement,replayed}`; loại `IN`, `OUT`, `ADJUSTMENT` |
 
 Reason được NFC, trim và gộp khoảng trắng ở server/DB. IN phải delta dương, OUT phải âm, ADJUSTMENT khác 0; không nhận số lẻ, 0 hoặc vượt INTEGER. Gửi lại cùng `request_key` và cùng nội dung chuẩn hóa trả lại movement cũ với `replayed:true`; khác kho/sản phẩm/loại/delta/reason trả 409. Quantity và ledger thay đổi trong cùng transaction; client không được ghi quantity trực tiếp. Manager có toàn quyền, warehouse được đọc và thao tác inventory/ledger qua RPC; sales chỉ đọc. Direct table DML bị thu hồi.

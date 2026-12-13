@@ -20,6 +20,12 @@ describe('sales elasticsearch contracts & query builder', () => {
     expect(normalizeSearchPhone('abc')).toBeNull();
   });
 
+  it('excludes deleted-but-unsynced ids inside the query so totals match on every page', () => {
+    const query = searchQuery.parse({ group: 'customers', q: 'an' });
+    expect(JSON.stringify(buildSalesSearchQuery(query, ['x']))).toContain('"must_not":[{"ids":{"values":["x"]}}]');
+    expect(JSON.stringify(buildSalesSearchQuery(query))).not.toContain('must_not');
+  });
+
   it('builds private index queries with _source=false, exact boosts and folded Vietnamese fields', () => {
     expect(Object.values(SALES_INDEX_NAMES)).toEqual([
       'sales-products',
@@ -41,6 +47,7 @@ describe('sales elasticsearch contracts & query builder', () => {
     expect(productDsl._source).toBe(false);
     expect(productDsl.query.bool.filter).toEqual([{ term: { is_active: true } }]);
     expect(JSON.stringify(productDsl.query.bool.must)).toContain('"sku":{"value":"SP-001","boost":25}');
+    expect(JSON.stringify(productDsl.query.bool.must)).toContain('"prefix":{"sku":{"value":"SP-001"}}');
 
     const parsedCustomer = searchQuery.parse({
       group: 'customers',

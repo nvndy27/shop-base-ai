@@ -14,6 +14,19 @@ export function getListViewState<T>({ loading, failed, rows }: {
   return rows.length === 0 ? 'empty' : 'ready';
 }
 
+// Mirrors sales.allowed() only to hide buttons; PostgreSQL still decides. An unknown role
+// (role lookup failed) hides nothing, so staff are never locked out by the lookup itself.
+export function canWrite(role: string | null | undefined, resource: string): boolean {
+  if (role === undefined || role === 'manager') return true;
+  if (role === 'sales') return resource === 'customers' || resource === 'orders';
+  return role === 'warehouse' && resource === 'inventory';
+}
+
+// A date input means the whole local day of the person filtering.
+export function dayBound(day: string, edge: 'from' | 'to'): string {
+  return new Date(`${day}T${edge === 'from' ? '00:00:00.000' : '23:59:59.999'}`).toISOString();
+}
+
 export function hasMoreRows(loaded: number, total: number): boolean {
   return loaded < total;
 }

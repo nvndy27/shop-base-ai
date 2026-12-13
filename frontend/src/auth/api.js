@@ -34,17 +34,29 @@ const messages = {
 
 // The server returns only field names, so the reason shown to staff lives here (REQUIREMENTS §3.3).
 const salesFields = {
-  code: 'Mã: chữ không dấu, số, "-" hoặc "_", không có khoảng trắng',
-  sku: 'SKU: chữ không dấu, số, "-" hoặc "_", không có khoảng trắng',
+  code: 'Mã: chữ không dấu, số, "-" hoặc "_", không có khoảng trắng, tối đa 20 ký tự (mã khách và mã đơn: 30)',
+  sku: 'SKU: chữ không dấu, số, "-" hoặc "_", không có khoảng trắng, tối đa 40 ký tự',
   name: 'Tên: không được để trống hoặc quá dài',
   full_name: 'Họ tên: không được để trống, tối đa 150 ký tự',
   phone: 'Điện thoại: số Việt Nam dạng 0xxxxxxxxx hoặc +84xxxxxxxxx',
   email: 'Email: sai định dạng',
   address: 'Địa chỉ: không được để trống, tối đa 300 ký tự',
   unit: 'Đơn vị tính: không được để trống, tối đa 30 ký tự',
-  current_price: 'Giá bán: số nguyên VND không âm',
+  current_price: 'Giá bán: số nguyên VND từ 0 đến 99.999.999.999.999',
   category_id: 'Danh mục: chưa chọn',
-  quantity_delta: 'Số lượng: số nguyên khác 0',
+  quantity_delta: 'Số lượng: số nguyên khác 0, nhập và xuất phải lớn hơn 0',
+  quantity: 'Số lượng: số nguyên từ 1 đến 1.000.000',
+  customer_id: 'Khách hàng: chưa chọn',
+  warehouse_id: 'Kho: chưa chọn',
+  product_id: 'Sản phẩm: chưa chọn',
+  items: 'Dòng hàng: cần ít nhất một dòng, không trùng sản phẩm, tối đa 1000 dòng',
+  total: 'Đơn hàng: tối đa 1000 dòng và tổng tiền 99.999.999.999.999 ₫',
+  note: 'Ghi chú: tối đa 500 ký tự',
+  order_code: 'Mã đơn: chữ không dấu, số, "-" hoặc "_", tối đa 30 ký tự',
+  to: 'Khoảng ngày: "Từ ngày" phải trước hoặc bằng "Đến ngày"',
+  'recipient.name': 'Tên người nhận: không được để trống, tối đa 150 ký tự',
+  'recipient.phone': 'Điện thoại nhận: số Việt Nam dạng 0xxxxxxxxx hoặc +84xxxxxxxxx',
+  'recipient.address': 'Địa chỉ nhận: không được để trống, tối đa 300 ký tự',
   reason: 'Lý do: không được để trống, tối đa 300 ký tự',
 };
 
@@ -86,10 +98,16 @@ export function createApi(client, fetcher = fetch) {
       throw new AuthUiError('Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.');
     }
     if (!response.ok) {
-      const reasons = path.startsWith('/api/v1/sales/')
-        ? Object.keys(result.error?.fields ?? {}).map(field => salesFields[field]).filter(Boolean) : [];
-      if (reasons.length) throw new AuthUiError(`${reasons.join('. ')}.`);
-      throw new AuthUiError(messages[result.error?.code] || 'Thao tác thất bại. Vui lòng thử lại.');
+      const details = { status: response.status, code: result.error?.code };
+      if (path.startsWith('/api/v1/sales/')) {
+        // `items.0.quantity` is reported as `quantity`.
+        const reasons = new Set(Object.keys(result.error?.fields ?? {})
+          .map(field => salesFields[field] ?? salesFields[field.split('.').at(-1)]).filter(Boolean));
+        if (reasons.size) throw new AuthUiError(`${[...reasons].join('. ')}.`, details);
+        // Sales conflicts name the product or field involved, which a fixed text per code cannot.
+        if (response.status === 409 && result.error?.message) throw new AuthUiError(result.error.message, details);
+      }
+      throw new AuthUiError(messages[result.error?.code] || 'Thao tác thất bại. Vui lòng thử lại.', details);
     }
     return result;
   };
