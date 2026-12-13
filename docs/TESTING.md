@@ -150,7 +150,11 @@ Nguồn: danh sách lỗi 12/12 (L1–L9, V1–V14). **Môi trường:** Supabas
 - L1 trên hosted: đồng bộ tay 21 thay đổi, hàng đợi về 0; `QA-KH-02` và `QA-DH-02` tìm thấy qua web demo. Worker hosted vẫn phải chạy tay.
 - V5 giữ nguyên: "Lấy giá mới" chỉ đổi giá, không đổi tên đã lưu trên đơn (REQUIREMENTS §2.3, KT16).
 
-Migration `20261212000000_sales_screen_fields.sql` và `20261213000000_sales_search_pending_deletes.sql` **chưa áp lên hosted** và bản sửa **chưa deploy**.
+13/12/2026 đã áp migration `20261212000000_sales_screen_fields.sql` và `20261213000000_sales_search_pending_deletes.sql` lên `shopbase-demo`, rồi deploy API và web từ `main` (`ed5a9af`).
+
+- Hosted, chỉ đọc, qua Chrome với tài khoản manager demo: đăng nhập, liên kết "Bán hàng nội bộ", danh sách đơn có tên khách và kho, tìm theo tiền tố `QA-DH` và `QA-KH` đạt; 0 lỗi trang. ACL hàm: chỉ `authenticated` gọi được `sales_whoami` và `sales_search_deleted`.
+- Runner local sau khi gộp PR #5, #6, #7: **147/147**.
+- **Chưa chạy trên hosted:** các thao tác ghi của bản mới (tạo, xác nhận, hủy đơn), vai trò sales và warehouse.
 
 ## Tìm kiếm trên hosted — 11/12/2026
 
