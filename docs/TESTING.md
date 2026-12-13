@@ -126,6 +126,32 @@ Cùng ngày, một phiên kiểm tra độc lập chạy lại runner và bấm 
 
 Lệnh `node scripts/verify-sales-supabase-local.mjs` (Supabase local, 17 migration, JWT thật, dữ liệu giả). Thêm `verifyOrderCases`: KT06–KT19, KT26, KT28 qua BFF; tồn và sổ kho đọc thẳng PostgreSQL. **Expected:** mọi ca đạt. **Actual:** **113/113** đạt. Ghi chú: KT11/KT18/KT28 gửi song song qua BFF; bằng chứng cạnh tranh hai backend PostgreSQL vẫn là mục 30/11. KT19 gây lỗi bằng trigger tạm theo `order_id`, đã gỡ sau ca. KT26 "kiểm tra trước khi lưu" là bước UI, chưa kiểm. Chưa chạy trên hosted.
 
+## Bổ sung KT02, KT11, KT13, KT15 — 12/12/2026
+
+Phần kiểm giao diện do Huyền làm để lại các ý phải gửi thẳng API. Lệnh `node scripts/verify-sales-supabase-local.mjs`, Supabase local + BFF + JWT thật. **Expected:** mọi ca đạt. **Actual:** **121/121**.
+
+- KT02: hai yêu cầu tạo cùng mã cùng lúc cho danh mục, sản phẩm, kho, khách đều trả 201 và 409 `DUPLICATE`, database có đúng một dòng. SKU 40 ký tự được nhận, 41 ký tự bị 422.
+- KT11: hai xác nhận đồng thời rồi gửi lại, tồn 10 → 7, đúng một `SALE`.
+- KT13: hai yêu cầu hủy đồng thời rồi gửi lại, tồn về 10, đúng một `CANCEL`.
+- KT15: đơn đã xác nhận từ chối sửa sản phẩm/lượng, kho, khách, người nhận, giá; đơn hoàn tất không hủy được; gửi lại hoàn tất không đổi tồn hay sổ kho; `completed_at` không trước `confirmed_at`.
+
+Chưa chạy các ca này trên hosted.
+
+## Sửa lỗi màn Bán hàng — 12/12/2026
+
+Nguồn: danh sách lỗi 12/12 (L1–L9, V1–V14). **Môi trường:** Supabase local 18 migration, BFF và Vite chạy trên máy. **Expected:** mọi ca đạt.
+
+- `pnpm check`: unit 183, integration 119 đạt (3 bỏ qua), build đạt.
+- `node scripts/verify-sales-supabase-local.mjs`: **135/135** (chạy lại 13/12/2026, thêm KT21 xóa sản phẩm/kho đang được tham chiếu và KT22 ngừng kho tồn 0 còn đơn CONFIRMED), thêm lọc đơn theo khách/mã/ngày, lọc sổ kho theo mã đơn, thông báo nêu sản phẩm thiếu, vai trò của người gọi, mã 20 ký tự có khoảng trắng hai đầu.
+- Trình duyệt Chrome với ba vai trò manager/sales/warehouse: **30/30** (kịch bản chạy một lần, không lưu trong repo).
+- 13/12/2026, trình duyệt local thêm 6/6: V7 (khóa mã khách, báo sổ kho lệch), V11, KT21 (xóa khách/sản phẩm/kho đang được tham chiếu). V8, V9 chưa chạy với Elasticsearch thật.
+- 13/12/2026, lô lỗi B1–B8 từ lần test toàn dự án: thêm liên kết Bán hàng nội bộ cho nhân viên, thông báo luôn trong tầm nhìn, cuộn tới form khi sửa, xóa lỗi cũ khi đổi bộ lọc đơn, phiếu kho sau khi mất phản hồi, ký tự NUL trả 422, màn từ chối cho tài khoản không phải nhân viên, tổng số dòng. Trình duyệt local 21/21 (1366px và 390px), B6 qua API đạt, `pnpm check` và build đạt.
+- V8/B9, đã sửa 13/12/2026: BFF lấy các id đã xóa nhưng chưa đồng bộ (`sales_search_deleted`, migration `20261213000000`) và loại ngay trong truy vấn Elasticsearch. Local: xóa một khách ở trang 2 khi chưa đồng bộ, cả hai trang báo tổng 11. V9 đạt với Elasticsearch local.
+- L1 trên hosted: đồng bộ tay 21 thay đổi, hàng đợi về 0; `QA-KH-02` và `QA-DH-02` tìm thấy qua web demo. Worker hosted vẫn phải chạy tay.
+- V5 giữ nguyên: "Lấy giá mới" chỉ đổi giá, không đổi tên đã lưu trên đơn (REQUIREMENTS §2.3, KT16).
+
+Migration `20261212000000_sales_screen_fields.sql` và `20261213000000_sales_search_pending_deletes.sql` **chưa áp lên hosted** và bản sửa **chưa deploy**.
+
 ## Tìm kiếm trên hosted — 11/12/2026
 
 Lệnh `node --env-file=data/local-dev/demo-hosted.env scripts/verify-sales-search-hosted.mjs`: Supabase `shopbase-demo`, Elastic Cloud Serverless, BFF đã deploy `shop-base-demo.vercel.app`, tài khoản staff demo. **Expected:** mọi ca đạt. **Actual:** **20/20**.

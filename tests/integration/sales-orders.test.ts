@@ -49,6 +49,7 @@ beforeAll(async () => {
   for (const file of ['supabase/tests/bootstrap.sql', ...[
     '202610290001_sales_foundation.sql', '202611150001_sales_erd_alignment.sql',
     '202611160001_sales_inventory_api.sql', '20261129174232_sales_order_transactions.sql',
+    '20261212000000_sales_screen_fields.sql',
   ].map(name => `supabase/migrations/${name}`)]) await db.exec(await readFile(file, 'utf8'));
   for (const [role, id] of Object.entries(actors)) {
     await db.query('insert into auth.users(id) values($1)', [id]);
@@ -308,4 +309,33 @@ it('KT09/15 runs create, confirm and complete through the HTTP handler into the 
   expect((await call('POST', `orders/${created.id}/complete`, { request_key: randomUUID() })).status).toBe('COMPLETED');
   expect(await call('GET', `orders/${created.id}`)).toMatchObject({ status: 'COMPLETED', total: '3000' });
   expect((await call('GET', 'orders?status=COMPLETED&page_size=1')) as unknown).toMatchObject({ page_size: 1 });
+});
+
+it('names the customer, warehouse, order code and blocking products for the sales screens', async () => {
+  const f = await fixture();
+  const order = await api('create', undefined, { ...f.data, items: [{ product_id: f.products[0], quantity: 11 }] });
+  expect(order).toMatchObject({ customer_name: 'Khách thử' });
+  const failure = await api('confirm', order.id).catch((error: unknown) => error) as { message: string; detail?: string };
+  expect(failure.message).toContain('INSUFFICIENT_STOCK');
+  expect(failure.detail).toContain('cần 11, còn 10');
+  await api('update', order.id, { items: f.data.items });
+  await api('confirm', order.id);
+  const inventoryApi = async (table: string, data: object) => (await db.query<{ result: { total: number; items: Record<string, unknown>[] } }>(
+    'select public.sales_inventory_api($1::jsonb) as result', [JSON.stringify({ table, op: 'list', data })])).rows[0]!.result;
+  const ledger = await inventoryApi('stock_movements', { order_code: f.data.code.toLowerCase() });
+  expect(ledger.total).toBe(1);
+  expect(ledger.items[0]).toMatchObject({ movement_type: 'SALE', order_code: f.data.code });
+  const stock = await inventoryApi('inventory', { warehouse_id: f.warehouse, product_id: f.products[0] });
+  expect(stock.items[0]).toMatchObject({ has_history: true, is_sellable: true, warehouse_is_active: true });
+});
+
+it('reports the caller role only to signed-in staff', async () => {
+  const role = async () => (await db.query<{ value: { role: string | null } }>('select public.sales_whoami() as value')).rows[0]!.value.role;
+  await act(actors.manager); expect(await role()).toBe('manager');
+  await act(actors.warehouse); expect(await role()).toBe('warehouse');
+  await act(actors.inactive); expect(await role()).toBeNull();
+  await act(actors.outsider); expect(await role()).toBeNull();
+  await db.exec('reset role; set role anon');
+  await expect(role()).rejects.toThrow('permission denied');
+  await act();
 });

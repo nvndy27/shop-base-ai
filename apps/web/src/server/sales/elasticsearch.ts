@@ -19,7 +19,7 @@ export const SALES_INDEX_NAMES: Record<SearchGroup, string> = {
 
 export const SALES_INDEX_DEFINITIONS: Record<SearchGroup, Record<string, unknown>> = definitions;
 
-export function buildSalesSearchQuery(q: SalesSearchQuery): Record<string, unknown> {
+export function buildSalesSearchQuery(q: SalesSearchQuery, excludeIds: string[] = []): Record<string, unknown> {
   const filters: Record<string, unknown>[] = [];
   if (q.group === 'products') {
     if (q.is_active !== undefined) filters.push({ term: { is_active: q.is_active } });
@@ -39,7 +39,8 @@ export function buildSalesSearchQuery(q: SalesSearchQuery): Record<string, unkno
     const exactPhone = normalizeSearchPhone(text);
 
     if (q.group === 'products') {
-      if (exactCode) should.push({ term: { sku: { value: exactCode, boost: 25 } } });
+      // Prefix scores low: an exact code stays first.
+      if (exactCode) should.push({ term: { sku: { value: exactCode, boost: 25 } } }, { prefix: { sku: { value: exactCode } } });
       should.push({
         multi_match: {
           query: text,
@@ -49,7 +50,7 @@ export function buildSalesSearchQuery(q: SalesSearchQuery): Record<string, unkno
         },
       });
     } else if (q.group === 'customers') {
-      if (exactCode) should.push({ term: { code: { value: exactCode, boost: 25 } } });
+      if (exactCode) should.push({ term: { code: { value: exactCode, boost: 25 } } }, { prefix: { code: { value: exactCode } } });
       if (exactPhone) should.push({ term: { phone: { value: exactPhone, boost: 25 } } });
       should.push({
         multi_match: {
@@ -60,7 +61,7 @@ export function buildSalesSearchQuery(q: SalesSearchQuery): Record<string, unkno
         },
       });
     } else {
-      if (exactCode) should.push({ term: { code: { value: exactCode, boost: 25 } } });
+      if (exactCode) should.push({ term: { code: { value: exactCode, boost: 25 } } }, { prefix: { code: { value: exactCode } } });
       if (exactPhone) should.push({ term: { recipient_phone: { value: exactPhone, boost: 20 } } });
       should.push({
         multi_match: {
@@ -98,6 +99,7 @@ export function buildSalesSearchQuery(q: SalesSearchQuery): Record<string, unkno
       bool: {
         must: [queryClause],
         filter: filters,
+        ...(excludeIds.length ? { must_not: [{ ids: { values: excludeIds } }] } : {}),
       },
     },
   };
@@ -207,10 +209,10 @@ export function createSalesElasticClient(config: SalesElasticConfig = {}) {
   }
 
   return {
-    async search(query: SalesSearchQuery): Promise<SalesSearchHits> {
+    async search(query: SalesSearchQuery, excludeIds: string[] = []): Promise<SalesSearchHits> {
       try {
         const index = SALES_INDEX_NAMES[query.group];
-        const payload = JSON.stringify(buildSalesSearchQuery(query));
+        const payload = JSON.stringify(buildSalesSearchQuery(query, excludeIds));
         const { status, data } = await requestJson(`/${index}/_search`, 'POST', payload);
         if (status !== 200) throw new Error(`Search status ${status}`);
         const parsed = searchResponseSchema.parse(data);

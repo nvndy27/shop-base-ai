@@ -11,7 +11,8 @@ export function databaseError(error: Pick<PostgrestError, "code" | "message">): 
   if (error.code === "23505") return new AppError(409, "CONFLICT", "Dữ liệu đã tồn tại.");
   if (error.code === "42501") return new AppError(403, "FORBIDDEN", "Thao tác không được phép.");
   if (error.code === "P0002") return new AppError(404, "NOT_FOUND", "Không tìm thấy tài nguyên.");
-  if (error.code === "23514" || error.code === "22023") {
+  // 22P05: text PostgreSQL cannot store, such as \u0000.
+  if (error.code === "23514" || error.code === "22023" || error.code === "22P05") {
     return new AppError(422, "VALIDATION_ERROR", "Dữ liệu không hợp lệ.");
   }
   if (error.code === "P0001" && error.message === "INVALID_TRANSITION") {

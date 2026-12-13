@@ -14,7 +14,7 @@ const one = async (sql: string, params: string[] = []) => (await db.query<{ id: 
 
 beforeAll(async () => {
   for (const file of ['supabase/tests/bootstrap.sql', ...['202610290001_sales_foundation.sql', '202611150001_sales_erd_alignment.sql',
-    '202611160001_sales_inventory_api.sql', '20261129174232_sales_order_transactions.sql', '20261205160000_sales_search_outbox.sql',
+    '202611160001_sales_inventory_api.sql', '20261129174232_sales_order_transactions.sql', '20261205160000_sales_search_outbox.sql', '20261213000000_sales_search_pending_deletes.sql',
   ].map(name => `supabase/migrations/${name}`)]) await db.exec(await readFile(file, 'utf8'));
 });
 afterAll(() => db.close());
@@ -59,4 +59,22 @@ it('denies the worker RPC and outbox to anon and authenticated staff', async () 
     await expect(db.query('select * from sales.search_outbox')).rejects.toThrow('permission denied');
     await db.exec('reset role');
   }
+});
+
+it('lists only deleted-but-unsynced ids, and only to active staff', async () => {
+  const staff = randomUUID(), outsider = randomUUID();
+  for (const id of [staff, outsider]) await db.query('insert into auth.users(id) values($1)', [id]);
+  await db.query("insert into sales.staff(user_id,role,is_active) values($1,'warehouse',true)", [staff]);
+  const kept = await one("insert into sales.customers(code,full_name,phone,address) values('DEL1','A','+84900000001','x') returning id");
+  const gone = await one("insert into sales.customers(code,full_name,phone,address) values('DEL2','B','+84900000002','x') returning id");
+  await db.query('delete from sales.customers where id=$1', [gone]);
+  const ask = async (user: string) => {
+    await db.exec(`set request.jwt.claims='{"sub":"${user}"}'; set role authenticated`);
+    try { return (await db.query<{ ids: string[] }>("select public.sales_search_deleted('customers') ids")).rows[0]!.ids; }
+    finally { await db.exec('reset role'); }
+  };
+  const ids = await ask(staff);
+  expect(ids).toContain(gone);
+  expect(ids).not.toContain(kept);
+  await expect(ask(outsider)).rejects.toThrow();
 });

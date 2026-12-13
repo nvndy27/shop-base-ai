@@ -403,6 +403,29 @@ async function verifyOrderCases({ manager, sales, warehouse }) {
   const a = await product(100000); const b = await product(250000);
   const x = await customer("Khach X"); const y = await customer("Khach Y");
 
+  // KT02: simultaneous creates with one code store one row; the loser gets a clear duplicate error.
+  const raceCode = code("KR");
+  for (const [path, column, token, body] of [
+    ["categories", "code", manager.token, () => ({ code: raceCode, name: "KT race" })],
+    ["products", "sku", manager.token, () => ({ sku: raceCode, category_id: category.id, name: "KT race", unit: "cái", current_price: 1000 })],
+    ["warehouses", "code", manager.token, () => ({ code: raceCode, name: "KT race", address: "Local test fixture" })],
+    // Different phones, so only the code can collide.
+    ["customers", "code", sales.token, (i) => ({ code: raceCode, full_name: "KT race", phone: `+847${i}${String(Date.now()).slice(-7)}`, email: "", address: "Local test fixture" })],
+  ]) {
+    const pair = await Promise.all([1, 2].map((i) => post(path, token, body(i))));
+    const statuses = pair.map((r) => r.response.status).sort();
+    const loser = pair.find((r) => r.response.status !== 201);
+    const rows = sqlOne(`select count(*) from sales.${path} where ${column}='${raceCode}'`);
+    for (const r of pair) if (r.response.status === 201 && made[path]) made[path].push(r.data.id);
+    check(`KT02 two simultaneous ${path} creates with one code store one row`,
+      statuses.join() === "201,409" && loser?.data?.error?.code === "DUPLICATE" && rows === "1", `HTTP ${statuses.join("/")} ${loser?.data?.error?.code} rows=${rows}`);
+  }
+  for (const [length, status] of [[40, 201], [41, 422]]) {
+    const r = await post("products", manager.token, { sku: code("KL").padEnd(length, "X"), category_id: category.id, name: "KT sku length", unit: "cái", current_price: 1000 });
+    if (r.response.status === 201) made.products.push(r.data.id);
+    expect(`KT02 SKU of ${length} characters`, r, status);
+  }
+
   // KT06: invalid quantity and price are refused before anything is stored.
   await stockIn(k1, a, 10);
   for (const quantity of [0, -1, 1.5]) {
@@ -451,12 +474,58 @@ async function verifyOrderCases({ manager, sales, warehouse }) {
     stock(k1, a) === 10 && l13.filter((r) => r.startsWith("CANCEL")).length === 1 && l13.some((r) => r.startsWith(`CANCEL:${a.id}:3`)) && d13.confirmed_at && d13.cancelled_at,
     `stock=${stock(k1, a)} ledger=${l13.join(",").replace(/:[0-9a-f-]{36}/g, "")}`);
 
+  const o13 = (await draft(k1, x, [{ product_id: a.id, quantity: 3 }])).data;
+  await command(o13, "confirm");
+  const cancels = await Promise.all([command(o13, "cancel"), command(o13, "cancel")]);
+  await command(o13, "cancel");
+  check("KT13 concurrent and repeated cancel: stock 10, exactly one CANCEL",
+    cancels.some((r) => r.response.status === 200) && stock(k1, a) === 10 && ledger(o13.id).filter((r) => r.startsWith("CANCEL")).length === 1,
+    `HTTP ${cancels.map((r) => r.response.status).join("/")} stock=${stock(k1, a)}`);
+
   // KT10: one short line keeps the whole order as a draft.
   await stockIn(k1, b, 1);
   const o10 = (await draft(k1, x, [{ product_id: a.id, quantity: 3 }, { product_id: b.id, quantity: 2 }])).data;
   expect("KT10 confirm with one short line is refused", await command(o10, "confirm"), 409, "INSUFFICIENT_STOCK");
   check("KT10 order stays DRAFT, A=10 and B=1 unchanged, no SALE", (await get(o10)).status === "DRAFT" && stock(k1, a) === 10 && stock(k1, b) === 1 && ledger(o10.id).length === 0,
     `A=${stock(k1, a)} B=${stock(k1, b)}`);
+
+  // Screen support: refusals name the product, lists carry names, ledger filters by order, staff see their own role.
+  const short = await command(o10, "confirm");
+  check("KT10 refusal names only the short product", short.data?.error?.message.includes(b.sku) && !short.data.error.message.includes(a.sku), short.data?.error?.message.replaceAll(tag, "…"));
+  const listed = (await bff(`orders?customer_id=${x.id}&code=${o9.code}&from=${encodeURIComponent(new Date(Date.now() - 3600000).toISOString())}`, { token: sales.token })).data;
+  check("order list filters by customer, code and date and names customer and warehouse",
+    listed.total === 1 && listed.items[0].customer_name === "Khach X" && listed.items[0].warehouse_code === k1.code, `total=${listed.total}`);
+  const byOrder = (await bff(`inventory/movements?order_code=${o9.code}`, { token: warehouse.token })).data;
+  check("ledger filters by order code", byOrder.total === 2 && byOrder.items.every((r) => r.order_code === o9.code), `total=${byOrder.total}`);
+  for (const [role, actor] of Object.entries({ manager, sales, warehouse })) {
+    const me = await bff("me", { token: actor.token });
+    check(`${role} reads own role`, me.response.status === 200 && me.data.role === role, `HTTP ${me.response.status} ${me.data?.role}`);
+  }
+  const dupPhone = await post("customers", sales.token, { code: code("KU"), full_name: "Dup", phone: x.phone, email: "", address: "Local test fixture" });
+  check("duplicate phone is named", dupPhone.data?.error?.code === "DUPLICATE" && dupPhone.data.error.message.startsWith("Số điện thoại"), `HTTP ${dupPhone.response.status}`);
+  const padded = await post("categories", manager.token, { code: `  ${code("KZ").padEnd(20, "X")}  `, name: "KT padded code" });
+  check("20-character code with outer spaces is accepted", padded.response.status === 201 && padded.data.code.length === 20, `HTTP ${padded.response.status}`);
+  const usedCustomer = await bff(`customers/${x.id}`, { method: "DELETE", token: sales.token });
+  check("deleting a customer with orders suggests deactivating", usedCustomer.response.status === 409 && usedCustomer.data.error.message.includes("Ngừng"), `HTTP ${usedCustomer.response.status}`);
+
+  // KT21 / KT22: referenced rows cannot be deleted; an empty warehouse stays active while an order is CONFIRMED.
+  for (const [what, row] of [["products", a], ["warehouses", k1]]) {
+    const r = await bff(`${what}/${row.id}`, { method: "DELETE", token: manager.token });
+    check(`KT21 deleting referenced ${what} suggests deactivating and keeps the row`, r.response.status === 409 && r.data.error.message.includes("Ngừng") &&
+      sqlOne(`select count(*) from sales.${what} where id=${uuid(row.id)}`) === "1", `HTTP ${r.response.status}`);
+  }
+  const k3 = await warehouseRow();
+  await stockIn(k3, a, 1);
+  const o22 = (await draft(k3, x, [{ product_id: a.id, quantity: 1 }])).data;
+  expect("KT22 confirm the last unit", await command(o22, "confirm"), 200);
+  const stop = () => bff(`warehouses/${k3.id}/active`, { method: "PATCH", token: manager.token, body: { is_active: false } });
+  const refused = await stop();
+  check("KT22 empty warehouse with a CONFIRMED order cannot be stopped", stock(k3, a) === 0 && refused.response.status === 409 &&
+    sqlOne(`select is_active from sales.warehouses where id=${uuid(k3.id)}`) === "t", `stock=${stock(k3, a)} HTTP ${refused.response.status} ${refused.data?.error?.code}`);
+  await command(o22, "complete");
+  expect("KT22 the warehouse can be stopped once the order is completed", await stop(), 200);
+
+  expect("text PostgreSQL cannot store is a validation error", await post("categories", manager.token, { code: code("KN"), name: "a\u0000b" }), 422, "VALIDATION_ERROR");
 
   // KT14 + KT17: multi-line totals, then one SALE and one CANCEL per product.
   await stockIn(k1, b, 4);
@@ -483,6 +552,8 @@ async function verifyOrderCases({ manager, sales, warehouse }) {
     ["recipient", { recipient: { name: "Other", phone: "+84911111111", address: "Other" } }]]) {
     expect(`KT15 confirmed order refuses editing ${what}`, await put(`orders/${o11.id}`, sales.token, { request_key: randomUUID(), ...patch }), 409, "ORDER_LOCKED");
   }
+  const priced = await put(`orders/${o11.id}`, sales.token, { request_key: randomUUID(), items: [{ product_id: a.id, quantity: 3, unit_price: 1 }] });
+  check("KT15 confirmed order refuses a client-sent price", priced.response.status === 422 && String((await get(o11)).items[0].unit_price) === "100000", `HTTP ${priced.response.status}`);
   expect("KT15 confirmed order refuses a price refresh", await command(o11, "refresh-prices"), 409, "ORDER_LOCKED");
   expect("KT15 complete", await command(o11, "complete"), 200);
   expect("KT15 completed order cannot be cancelled", await command(o11, "cancel"), 409, "INVALID_TRANSITION");
@@ -586,7 +657,9 @@ async function main() {
     `HTTP ${category.response.status}`);
   fixture.categoryId = category.data.id;
 
-  const categoryList = await bff("categories?page=1&page_size=20", { token: sales.token });
+  // Rows are ordered by creation time, so the new category sits on the last page.
+  const { total: categoryTotal } = (await bff("categories?page=1&page_size=20", { token: sales.token })).data;
+  const categoryList = await bff(`categories?page=${Math.max(1, Math.ceil(categoryTotal / 20))}&page_size=20`, { token: sales.token });
   check("Active staff list C1 through authenticated JWT", categoryList.response.ok && categoryList.data?.items?.some((row) => row.id === fixture.categoryId),
     `HTTP ${categoryList.response.status}`);
 

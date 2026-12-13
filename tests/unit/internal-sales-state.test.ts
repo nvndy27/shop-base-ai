@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   appendUniqueRows,
+  canWrite,
+  dayBound,
   getListViewState,
   hasMoreRows,
   loadNextSalesPage,
@@ -8,6 +10,19 @@ import {
 } from '../../frontend/src/pages/internalSalesState';
 
 describe('internal sales list state', () => {
+  it('hides write actions by role, but hides nothing when the role is unknown', () => {
+    const writable = (role: string | null | undefined) => ['products', 'customers', 'inventory', 'orders'].filter(name => canWrite(role, name));
+    expect(writable('manager')).toHaveLength(4);
+    expect(writable('sales')).toEqual(['customers', 'orders']);
+    expect(writable('warehouse')).toEqual(['inventory']);
+    expect(writable(null)).toEqual([]);
+    expect(writable(undefined)).toHaveLength(4);
+  });
+
+  it('covers the whole local day in a date filter', () => {
+    expect(Date.parse(dayBound('2026-12-12', 'to')) - Date.parse(dayBound('2026-12-12', 'from'))).toBe(86_399_999);
+  });
+
   it('shows a load failure instead of an empty or stale list', () => {
     expect(getListViewState({ loading: false, failed: true, rows: [] })).toBe('error');
     expect(getListViewState({ loading: false, failed: true, rows: [{ id: 'old' }] })).toBe('error');

@@ -8,7 +8,7 @@ const pageSize = 10;
 function describe(group, row) {
   if (group === 'products') return `${row.sku} · ${row.name} · ${Number(row.current_price).toLocaleString('vi-VN')} ₫${row.stock_quantity === undefined ? '' : ` · tồn ${row.stock_quantity}`}`;
   if (group === 'customers') return `${row.code} · ${row.full_name} · ${row.phone}`;
-  return `${row.code} · ${row.recipient_name} · ${BigInt(row.total).toLocaleString('vi-VN')} ₫`;
+  return `${row.code} · ${row.customer_name ?? row.recipient_name} · ${BigInt(row.total).toLocaleString('vi-VN')} ₫`;
 }
 
 // Search failure is reported as an error, never as an empty result.
@@ -35,7 +35,7 @@ export default function SalesSearch({ group, label, action, onPick, params = '' 
     </form>
     {state.status === 'loading' && <p role="status">Đang tìm…</p>}
     {state.status === 'error' && <p className="internal-sales__error" role="alert">{state.message}</p>}
-    {state.status === 'ready' && (state.items.length === 0 ? <p role="status">Không tìm thấy kết quả.</p> : <>
+    {state.status === 'ready' && (state.items.length === 0 ? <p role="status">Không tìm thấy kết quả. Dữ liệu vừa lưu có thể cần ít phút mới tìm được; xem ngay ở danh sách.</p> : <>
       <ul className="internal-sales__records">{state.items.map(row => <li key={row.id}>
         <p>{describe(group, row)}</p>
         <div className="internal-sales__row-actions"><button type="button" onClick={() => onPick(row)}>{action}</button></div>

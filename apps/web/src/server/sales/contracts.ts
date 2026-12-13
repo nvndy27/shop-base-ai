@@ -26,7 +26,7 @@ export const movementInput = z.strictObject({
   ctx.addIssue({code:'custom',path:['quantity_delta'],message:'Invalid movement sign'});
  }
 });
-const movementRange = inventoryFilter.extend({from:z.iso.datetime({offset:true}).optional(),to:z.iso.datetime({offset:true}).optional()});
+const movementRange = inventoryFilter.extend({from:z.iso.datetime({offset:true}).optional(),to:z.iso.datetime({offset:true}).optional(),order_code:code(30).optional()});
 export const movementFilter = movementRange.refine(
  value=>!value.from||!value.to||Date.parse(value.from)<=Date.parse(value.to),
  {path:['to'],message:'Invalid time range'}

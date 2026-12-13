@@ -100,7 +100,8 @@
 .commerce-page .order-inline-form { gap: 12px; padding: 16px; background: var(--canvas); }
 
 /* Addresses and chat share this sheet */
-.commerce-panel > p + .button-outline { margin-top: 12px; }
+.commerce-panel > p + .button-outline, .commerce-panel > p + .button-primary { margin-top: 12px; }
+.profile-page .commerce-actions { margin-bottom: 16px; }
 .commerce-page .chat-sidebar > p, .commerce-page .chat-sidebar > .button-outline { margin-bottom: 12px; }
 
 /* Product detail */

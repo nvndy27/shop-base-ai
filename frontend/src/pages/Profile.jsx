@@ -144,8 +144,7 @@ export default function Profile() {
 
       <h1>Hồ sơ</h1>
       <p className="account-page-description">Thông tin cá nhân, địa chỉ và bảo mật tài khoản của bạn.</p>
-      <Link className="page-back-link" to="/settings">Cài đặt tài khoản / Thêm số điện thoại</Link>
-      <div className="commerce-actions"><Link className="button-outline" to="/seller">Quản lý shop</Link><Link className="button-outline" to="/addresses">Quản lý địa chỉ</Link></div>
+      <div className="commerce-actions"><Link className="button-outline" to="/settings">Cài đặt tài khoản / Thêm số điện thoại</Link><Link className="button-outline" to="/seller">Quản lý shop</Link><Link className="button-outline" to="/addresses">Quản lý địa chỉ</Link></div>
       {error && (
         <div className="alert alert-error" role="alert">
           <p>{error.message}</p>

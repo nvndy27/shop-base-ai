@@ -39,7 +39,9 @@
 .internal-sales__header { display: grid; gap: var(--spacing-4); }
 .internal-sales__header h1 { color: var(--ink); font-size: 1.875rem; line-height: 1.25; }
 .internal-sales__header p, .internal-sales__hint, .internal-sales__field small { color: var(--muted); }
+.internal-sales__messages { position: sticky; top: 96px; z-index: 5; } /* visible wherever the page is scrolled */
 .internal-sales__messages:empty { display: none; }
+.internal-sales__denied { padding-block: var(--spacing-24, 24px); }
 
 .internal-sales button {
   display: inline-flex;
@@ -167,6 +169,10 @@
 
 .internal-sales__pagination { justify-content: space-between; margin-top: var(--spacing-12); }
 .internal-sales__pagination span { color: var(--muted); font-size: var(--font-size-label); }
+/* Page count on its own line so the buttons never wrap unevenly in the narrow order list. */
+.internal-sales__panel > .internal-sales__pagination { justify-content: center; }
+.internal-sales__panel > .internal-sales__pagination > span { order: -1; flex-basis: 100%; text-align: center; }
+.internal-sales .internal-sales__panel > .internal-sales__pagination button { padding-inline: 10px; }
 
 .internal-sales__table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-input-button); background: var(--canvas); }
 .internal-sales table { width: 100%; border-collapse: collapse; text-align: left; }
@@ -186,10 +192,11 @@
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   align-items: end;
   gap: var(--spacing-12);
-  margin-bottom: var(--spacing-12);
+  margin-block: var(--spacing-12);
 }
 .internal-sales__filters label { display: grid; gap: var(--spacing-4); }
-.internal-sales__filters label span { color: var(--muted); font-size: var(--font-size-metadata); }
+.internal-sales__filters label span { color: var(--ink); font-size: var(--font-size-label); font-weight: 600; }
+.internal-sales__filters form.internal-sales__option-controls { grid-column: 1 / -1; }
 .internal-sales__filters .internal-sales__option-controls:empty { display: none; }
 
 @media (max-width: 1100px) {
