@@ -362,6 +362,204 @@ async function verifyOrders({ manager, sales, warehouse, unstaffed }) {
   expectStatus("Deleted order is 404", await bff(`orders/${third.data.id}`, { token: sales.token }), 404, "NOT_FOUND");
 }
 
+// KT06–KT19, KT26, KT28 through the BFF with real JWTs. Stock and ledger are read
+// straight from PostgreSQL so every assertion sees committed state.
+async function verifyOrderCases({ manager, sales, warehouse }) {
+  const sqlRows = (q) => psql(q).stdout.trim().split(/\r?\n/).filter(Boolean);
+  const sqlOne = (q) => sqlRows(q).at(-1);
+  const uuid = (id) => { if (!/^[0-9a-f-]{36}$/i.test(id ?? "")) throw new Error("Unexpected id from BFF."); return `'${id}'::uuid`; };
+  const expect = (name, r, status, code) => check(name,
+    r.response.status === status && (!code || r.data?.error?.code === code),
+    `HTTP ${r.response.status} ${r.data?.error?.code ?? r.data?.status ?? ""}`);
+  let n = 0;
+  const code = (p) => `${p}${++n}${tag}`;
+  const made = { products: [], customers: [] };
+  const post = (path, token, body) => bff(path, { method: "POST", token, body });
+  const put = (path, token, body) => bff(path, { method: "PUT", token, body });
+
+  const category = (await post("categories", manager.token, { code: code("KC"), name: "KT order cases" })).data;
+  const product = async (price) => {
+    const r = await post("products", manager.token, { sku: code("KP"), category_id: category.id, name: `KT product ${n}`, unit: "cái", current_price: price });
+    made.products.push(r.data.id); return r.data;
+  };
+  const customer = async (name) => {
+    const r = await post("customers", sales.token, { code: code("KU"), full_name: name, phone: `+849${String(10000000 + Math.floor(Math.random() * 89999999))}`, email: "", address: `${name} address` });
+    made.customers.push(r.data.id); return r.data;
+  };
+  const warehouseRow = async () => (await post("warehouses", manager.token, { code: code("KW"), name: `KT warehouse ${n}`, address: "Local test fixture" })).data;
+  const stockIn = async (w, p, quantity, request_key = randomUUID()) => {
+    await post("inventory", warehouse.token, { warehouse_id: w.id, product_id: p.id });
+    const r = await post("inventory/movements", warehouse.token, { warehouse_id: w.id, product_id: p.id, movement_type: "IN", quantity_delta: quantity, reason: `KT stock ${tag}`, request_key });
+    if (r.response.status !== 200) throw new Error(`stock IN failed: HTTP ${r.response.status}`);
+    return request_key;
+  };
+  const stock = (w, p) => Number(sqlOne(`select quantity from sales.inventory where warehouse_id=${uuid(w.id)} and product_id=${uuid(p.id)}`));
+  const ledger = (orderId) => sqlRows(`select movement_type||':'||product_id||':'||quantity_delta||':'||request_key from sales.stock_movements where order_id=${uuid(orderId)} order by occurred_at, movement_type`);
+  const draft = (w, c, items, extra = {}) => post("orders", sales.token, { request_key: randomUUID(), code: code("KO"), customer_id: c.id, warehouse_id: w.id, items, ...extra });
+  const command = (order, action, key = randomUUID()) => post(`orders/${order.id}/${action}`, sales.token, { request_key: key });
+  const get = async (order) => (await bff(`orders/${order.id}`, { token: sales.token })).data;
+
+  const k1 = await warehouseRow(); const k2 = await warehouseRow();
+  const a = await product(100000); const b = await product(250000);
+  const x = await customer("Khach X"); const y = await customer("Khach Y");
+
+  // KT06: invalid quantity and price are refused before anything is stored.
+  await stockIn(k1, a, 10);
+  for (const quantity of [0, -1, 1.5]) {
+    const orderCode = code("KO");
+    const r = await post("orders", sales.token, { request_key: randomUUID(), code: orderCode, customer_id: x.id, warehouse_id: k1.id, items: [{ product_id: a.id, quantity }] });
+    check(`KT06 rejects order quantity ${quantity} and stores nothing`, r.response.status === 422 &&
+      sqlOne(`select count(*) from sales.orders where code='${orderCode}'`) === "0", `HTTP ${r.response.status}`);
+  }
+  for (const price of [-1, 1.5, 100000000000000]) {
+    expect(`KT06 rejects product price ${price}`, await post("products", manager.token, { sku: code("KB"), category_id: category.id, name: "Bad price", unit: "cái", current_price: price }), 422, "VALIDATION_ERROR");
+  }
+
+  // KT07: draft keeps no stock, a repeated product is refused, the line becomes 4.
+  const o7 = (await draft(k1, x, [{ product_id: a.id, quantity: 3 }])).data;
+  expect("KT07 refuses the same product twice in one order", await put(`orders/${o7.id}`, sales.token, { request_key: randomUUID(), items: [{ product_id: a.id, quantity: 3 }, { product_id: a.id, quantity: 1 }] }), 422, "VALIDATION_ERROR");
+  await put(`orders/${o7.id}`, sales.token, { request_key: randomUUID(), items: [{ product_id: a.id, quantity: 4 }] });
+  const d7 = await get(o7);
+  check("KT07 draft has one line A=4, stock stays 10, no SALE", d7.items.length === 1 && d7.items[0].quantity === 4 && stock(k1, a) === 10 && ledger(o7.id).length === 0,
+    `lines=${d7.items.length} qty=${d7.items[0]?.quantity} stock=${stock(k1, a)}`);
+
+  // KT08: an order can never be saved without lines.
+  expect("KT08 refuses a new order without lines", await draft(k1, x, []), 422, "VALIDATION_ERROR");
+  expect("KT08 refuses removing the last line", await put(`orders/${o7.id}`, sales.token, { request_key: randomUUID(), items: [] }), 422, "VALIDATION_ERROR");
+  check("KT08 saved draft still has its line", (await get(o7)).items.length === 1, "lines=1");
+
+  // KT12: cancelling a draft touches no stock.
+  expect("KT12 cancel draft", await command(o7, "cancel"), 200);
+  const d12 = await get(o7);
+  check("KT12 cancelled draft: cancelled_at set, confirmed_at empty, stock 10, no ledger",
+    d12.status === "CANCELLED" && d12.cancelled_at && !d12.confirmed_at && stock(k1, a) === 10 && ledger(o7.id).length === 0, `status=${d12.status}`);
+
+  // KT09: confirm deducts only from the order's warehouse.
+  await stockIn(k2, a, 20);
+  const o9 = (await draft(k1, x, [{ product_id: a.id, quantity: 3 }])).data;
+  expect("KT09 confirm at K1", await command(o9, "confirm"), 200);
+  const d9 = await get(o9); const l9 = ledger(o9.id);
+  check("KT09 K1=7, K2=20, one SALE -3 at K1, confirmed_at set",
+    d9.status === "CONFIRMED" && d9.confirmed_at && stock(k1, a) === 7 && stock(k2, a) === 20 && l9.length === 1 && l9[0].startsWith(`SALE:${a.id}:-3`),
+    `K1=${stock(k1, a)} K2=${stock(k2, a)} ledger=${l9.length}`);
+
+  // KT13: cancelling a confirmed order returns stock exactly once.
+  expect("KT13 cancel confirmed order", await command(o9, "cancel"), 200);
+  await command(o9, "cancel");
+  const d13 = await get(o9); const l13 = ledger(o9.id);
+  check("KT13 stock back to 10 once, one CANCEL +3, confirmed_at kept",
+    stock(k1, a) === 10 && l13.filter((r) => r.startsWith("CANCEL")).length === 1 && l13.some((r) => r.startsWith(`CANCEL:${a.id}:3`)) && d13.confirmed_at && d13.cancelled_at,
+    `stock=${stock(k1, a)} ledger=${l13.join(",").replace(/:[0-9a-f-]{36}/g, "")}`);
+
+  // KT10: one short line keeps the whole order as a draft.
+  await stockIn(k1, b, 1);
+  const o10 = (await draft(k1, x, [{ product_id: a.id, quantity: 3 }, { product_id: b.id, quantity: 2 }])).data;
+  expect("KT10 confirm with one short line is refused", await command(o10, "confirm"), 409, "INSUFFICIENT_STOCK");
+  check("KT10 order stays DRAFT, A=10 and B=1 unchanged, no SALE", (await get(o10)).status === "DRAFT" && stock(k1, a) === 10 && stock(k1, b) === 1 && ledger(o10.id).length === 0,
+    `A=${stock(k1, a)} B=${stock(k1, b)}`);
+
+  // KT14 + KT17: multi-line totals, then one SALE and one CANCEL per product.
+  await stockIn(k1, b, 4);
+  const d17 = (await draft(k1, x, [{ product_id: a.id, quantity: 3 }, { product_id: b.id, quantity: 2 }])).data;
+  const lines = Object.fromEntries(d17.items.map((i) => [i.product_id, i.line_total]));
+  check("KT17 line totals 300000 and 500000, order total 800000", lines[a.id] === "300000" && lines[b.id] === "500000" && d17.total === "800000",
+    `A=${lines[a.id]} B=${lines[b.id]} total=${d17.total}`);
+  await command(d17, "confirm"); await command(d17, "cancel");
+  const l14 = ledger(d17.id); const keys = new Set(l14.map((r) => r.split(":")[3]));
+  check("KT14 each product has one SALE and one CANCEL with its own request_key, stock restored",
+    l14.length === 4 && keys.size === 4 && ["SALE", "CANCEL"].every((t) => [a.id, b.id].every((p) => l14.filter((r) => r.startsWith(`${t}:${p}:`)).length === 1)) && stock(k1, a) === 10 && stock(k1, b) === 5,
+    `rows=${l14.length} keys=${keys.size} A=${stock(k1, a)} B=${stock(k1, b)}`);
+
+  // KT11: two simultaneous confirms and a later repeat deduct once.
+  const o11 = (await draft(k1, x, [{ product_id: a.id, quantity: 3 }])).data;
+  const both = await Promise.all([command(o11, "confirm"), command(o11, "confirm")]);
+  await command(o11, "confirm");
+  check("KT11 concurrent and repeated confirm: stock 7, exactly one SALE",
+    both.some((r) => r.response.status === 200) && stock(k1, a) === 7 && ledger(o11.id).filter((r) => r.startsWith("SALE")).length === 1,
+    `HTTP ${both.map((r) => r.response.status).join("/")} stock=${stock(k1, a)}`);
+
+  // KT15: a confirmed order is locked; completing changes no stock and is final.
+  for (const [what, patch] of [["items", { items: [{ product_id: a.id, quantity: 1 }] }], ["warehouse", { warehouse_id: k2.id }], ["customer", { customer_id: y.id }],
+    ["recipient", { recipient: { name: "Other", phone: "+84911111111", address: "Other" } }]]) {
+    expect(`KT15 confirmed order refuses editing ${what}`, await put(`orders/${o11.id}`, sales.token, { request_key: randomUUID(), ...patch }), 409, "ORDER_LOCKED");
+  }
+  expect("KT15 confirmed order refuses a price refresh", await command(o11, "refresh-prices"), 409, "ORDER_LOCKED");
+  expect("KT15 complete", await command(o11, "complete"), 200);
+  expect("KT15 completed order cannot be cancelled", await command(o11, "cancel"), 409, "INVALID_TRANSITION");
+  await command(o11, "complete");
+  const d15 = await get(o11);
+  check("KT15 completion: stock still 7, ledger unchanged, completed_at not before confirmed_at",
+    stock(k1, a) === 7 && ledger(o11.id).length === 1 && Date.parse(d15.completed_at) >= Date.parse(d15.confirmed_at), `stock=${stock(k1, a)} status=${d15.status}`);
+
+  // KT16: the draft keeps its price until an explicit refresh; confirmed snapshots ignore source edits.
+  const c16 = await product(100000); await stockIn(k1, c16, 5);
+  const o16 = (await draft(k1, x, [{ product_id: c16.id, quantity: 1 }])).data;
+  await put(`products/${c16.id}`, manager.token, { sku: c16.sku, category_id: category.id, name: c16.name, unit: "cái", current_price: 120000 });
+  const kept = String((await get(o16)).items[0].unit_price);
+  check("KT16 draft keeps 100000 after the price change", kept === "100000", `price=${kept}`);
+  await command(o16, "refresh-prices");
+  check("KT16 explicit refresh takes 120000", String((await get(o16)).items[0].unit_price) === "120000", `price=${(await get(o16)).items[0].unit_price}`);
+  await command(o16, "confirm");
+  await put(`products/${c16.id}`, manager.token, { sku: c16.sku, category_id: category.id, name: "Renamed product", unit: "cái", current_price: 130000 });
+  await put(`customers/${x.id}`, sales.token, { code: x.code, full_name: "Khach X doi ten", phone: x.phone, email: "", address: "Dia chi moi" });
+  const d16 = await get(o16);
+  check("KT16 confirmed order keeps price, product name and recipient",
+    String(d16.items[0].unit_price) === "120000" && d16.items[0].product_name_at_order === c16.name && d16.recipient_name === "Khach X" && d16.shipping_address === "Khach X address",
+    `price=${d16.items[0].unit_price} recipient=${d16.recipient_name}`);
+
+  // KT26: recipient snapshot, custom recipient, source edit, explicit customer change.
+  const x2 = await customer("Khach X2");
+  const o26 = (await draft(k1, x2, [{ product_id: a.id, quantity: 1 }])).data;
+  check("KT26 draft copies recipient from customer", o26.recipient_name === "Khach X2" && o26.recipient_phone === x2.phone, `recipient=${o26.recipient_name}`);
+  await put(`orders/${o26.id}`, sales.token, { request_key: randomUUID(), recipient: { name: "Nguoi nhan rieng", phone: "+84922222222", address: "Dia chi giao rieng" } });
+  const x2After = (await bff(`customers/${x2.id}`, { token: sales.token })).data;
+  check("KT26 custom recipient does not change the customer profile", (await get(o26)).recipient_name === "Nguoi nhan rieng" && x2After.full_name === "Khach X2" && x2After.phone === x2.phone, `customer=${x2After.full_name}`);
+  await put(`customers/${x2.id}`, sales.token, { code: x2.code, full_name: "Khach X2 sua", phone: x2.phone, email: "", address: "Sua dia chi" });
+  check("KT26 editing the customer leaves the order", (await get(o26)).recipient_name === "Nguoi nhan rieng", `recipient=${(await get(o26)).recipient_name}`);
+  await put(`orders/${o26.id}`, sales.token, { request_key: randomUUID(), customer_id: y.id });
+  const d26 = await get(o26);
+  check("KT26 switching customer takes Y's recipient", d26.customer_id === y.id && d26.recipient_name === "Khach Y" && d26.recipient_phone === y.phone, `recipient=${d26.recipient_name}`);
+
+  // KT18: two orders compete for A=5 with 4 each.
+  const e = await product(50000); await stockIn(k1, e, 5);
+  const r1 = (await draft(k1, x, [{ product_id: e.id, quantity: 4 }])).data;
+  const r2 = (await draft(k1, y, [{ product_id: e.id, quantity: 4 }])).data;
+  const race = await Promise.all([command(r1, "confirm"), command(r2, "confirm")]);
+  const loser = race[0].response.status === 200 ? r2 : r1;
+  check("KT18 one confirm wins, stock 1, loser has no SALE and gets INSUFFICIENT_STOCK",
+    race.filter((r) => r.response.status === 200).length === 1 && race.some((r) => r.data?.error?.code === "INSUFFICIENT_STOCK") && stock(k1, e) === 1 && ledger(loser.id).length === 0 && (await get(loser)).status === "DRAFT",
+    `HTTP ${race.map((r) => r.response.status).join("/")} stock=${stock(k1, e)}`);
+
+  // KT19: a failure while writing the ledger rolls back the whole confirm.
+  const f = await product(50000); await stockIn(k1, f, 5);
+  const o19 = (await draft(k1, x, [{ product_id: f.id, quantity: 2 }])).data;
+  const trigger = `kt19_${tag.toLowerCase()}`;
+  psql(`create function sales.${trigger}_fn() returns trigger language plpgsql as $$ begin if new.order_id = ${uuid(o19.id)} then raise exception using errcode='P0001', message='KT19_FAULT'; end if; return new; end $$; create trigger ${trigger} before insert on sales.stock_movements for each row execute function sales.${trigger}_fn();`);
+  let failed;
+  try { failed = await command(o19, "confirm"); }
+  finally { psql(`drop trigger if exists ${trigger} on sales.stock_movements; drop function if exists sales.${trigger}_fn();`); }
+  check("KT19 injected ledger failure: order DRAFT, stock 5, no ledger",
+    failed.response.status >= 400 && (await get(o19)).status === "DRAFT" && stock(k1, f) === 5 && ledger(o19.id).length === 0, `HTTP ${failed.response.status} stock=${stock(k1, f)}`);
+  expect("KT19 the same confirm succeeds once the fault is gone", await command(o19, "confirm"), 200);
+
+  // KT28: a manual OUT races a confirm for the same 5 units; a reused key with other content conflicts.
+  const g = await product(50000); const inKey = await stockIn(k1, g, 5);
+  const o28 = (await draft(k1, x, [{ product_id: g.id, quantity: 4 }])).data;
+  const pair = await Promise.all([
+    post("inventory/movements", warehouse.token, { warehouse_id: k1.id, product_id: g.id, movement_type: "OUT", quantity_delta: -4, reason: `KT28 ${tag}`, request_key: randomUUID() }),
+    command(o28, "confirm"),
+  ]);
+  const decreases = sqlOne(`select count(*) from sales.stock_movements where warehouse_id=${uuid(k1.id)} and product_id=${uuid(g.id)} and quantity_delta<0`);
+  check("KT28 exactly one of OUT/confirm succeeds, stock 1, one decrease in the ledger",
+    pair.filter((r) => r.response.status === 200).length === 1 && stock(k1, g) === 1 && decreases === "1", `HTTP ${pair.map((r) => r.response.status).join("/")} stock=${stock(k1, g)}`);
+  const reused = await post("inventory/movements", warehouse.token, { warehouse_id: k1.id, product_id: g.id, movement_type: "IN", quantity_delta: 7, reason: `KT stock ${tag}`, request_key: inKey });
+  check("KT28 reused request_key with other quantity conflicts and stock stays 1", reused.response.status === 409 && reused.data?.error?.code === "IDEMPOTENCY_CONFLICT" && stock(k1, g) === 1, `HTTP ${reused.response.status} ${reused.data?.error?.code}`);
+
+  // Ledger rows are immutable, so fixtures are only deactivated.
+  for (const id of made.products) await bff(`products/${id}/active`, { method: "PATCH", token: manager.token, body: { is_active: false } });
+  for (const id of made.customers) await bff(`customers/${id}/active`, { method: "PATCH", token: manager.token, body: { is_active: false } });
+}
+
 async function main() {
   getLocalStatus();
   const manager = await createAccount("manager", "manager");
@@ -578,6 +776,7 @@ async function main() {
 
   await verifyInputRules({ manager, sales });
   await verifyOrders({ manager, sales, warehouse, unstaffed });
+  await verifyOrderCases({ manager, sales, warehouse });
 
   console.log(`RESULT ${results.length}/${results.length} local Auth/JWT/PostgREST checks passed.`);
   console.log("Synthetic ledger and referenced inventory/product/warehouse rows remain in this local-only database because the stock ledger is immutable; they are tagged and deactivated.");

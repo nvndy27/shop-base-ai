@@ -26,18 +26,18 @@ Screenshot/build không chứng minh nghiệp vụ/quyền. Không dùng service
 | KT03 | Phone hai dạng và sửa giữ phone | C1 PGlite; PostgreSQL race; 10/12/2026 qua BFF local: số dạng 0xxx trùng bị 409, sửa giữ số cũ đạt |
 | KT04 | Phone không hợp lệ | C1 PGlite; 10/12/2026 qua BFF local: chữ cái, thiếu số, mã nước khác đều 422 và không lưu |
 | KT05 | Tên/NFC/email/null | C1 PGlite; 10/12/2026 qua BFF local: tên rỗng/email sai 422; tên được chuẩn NFC và gộp khoảng trắng, email trống lưu NULL |
-| KT06 | Lượng/giá sai, không lưu một phần | Giá C1 và quantity/total DB đơn đã kiểm PGlite; lỗi đơn không lưu một phần; HTTP/JWT local có kiểm một phần ca đơn; chưa chạy đủ ca trên HTTP/UI |
-| KT07–KT08 | Nháp không trừ kho, dòng trùng, ít nhất một dòng | DB/RPC và PGlite đã kiểm; HTTP/UI/JWT đã có, chưa chạy đủ ca qua đó (C3) |
-| KT09–KT15 | Xác nhận đúng kho, thiếu dòng rollback, retry/hủy/hoàn tất/khóa đơn | DB/RPC đã kiểm PGlite và PostgreSQL nhiều connection; HTTP/UI/JWT đã có, chưa chạy đủ ca qua đó (C4) |
-| KT16–KT17 | Snapshot, chủ động lấy giá, tổng chính xác | DB/RPC snapshot/refresh/tổng có PGlite; HTTP/UI/JWT đã có, chưa chạy đủ ca qua đó |
-| KT18–KT19 | Bán đồng thời và lỗi giữa bước | PostgreSQL 17.11 cô lập đã kiểm tranh tồn và fault injection C4; xem bằng chứng 30/11 bên dưới |
+| KT06 | Lượng/giá sai, không lưu một phần | Giá C1 và quantity/total DB đơn đã kiểm PGlite; lỗi đơn không lưu một phần; 11/12/2026: runner local đạt các ca qua BFF/JWT thật (chưa kiểm UI/hosted) |
+| KT07–KT08 | Nháp không trừ kho, dòng trùng, ít nhất một dòng | DB/RPC và PGlite đã kiểm; 11/12/2026: runner local đạt các ca qua BFF/JWT thật (chưa kiểm UI/hosted) |
+| KT09–KT15 | Xác nhận đúng kho, thiếu dòng rollback, retry/hủy/hoàn tất/khóa đơn | DB/RPC đã kiểm PGlite và PostgreSQL nhiều connection; 11/12/2026: runner local đạt các ca qua BFF/JWT thật (chưa kiểm UI/hosted) |
+| KT16–KT17 | Snapshot, chủ động lấy giá, tổng chính xác | DB/RPC snapshot/refresh/tổng có PGlite; 11/12/2026: runner local đạt các ca qua BFF/JWT thật (chưa kiểm UI/hosted) |
+| KT18–KT19 | Bán đồng thời và lỗi giữa bước | PostgreSQL 17.11 cô lập đã kiểm tranh tồn và fault injection C4; xem bằng chứng 30/11 bên dưới; 11/12/2026: runner local đạt các ca qua BFF/JWT thật (chưa kiểm UI/hosted) |
 | KT20 | Nhập/xuất/điều chỉnh/retry/ledger bất biến | C2 integration và PostgreSQL concurrency; local Supabase Auth/JWT/PostgREST kiểm IN/OUT, replay, conflict, stock âm, quyền role và ledger |
 | KT21 | FK, xóa nháp/inventory/lịch sử | C1 FK category→product; C2 kiểm bỏ phân bổ khi tồn=0/no ledger và chặn khi có history; đơn DRAFT thuộc C3 |
 | KT22 | Inactive, ngừng kho có điều kiện | C2 guard/race ngừng kho đã kiểm PostgreSQL; local JWT thật xác nhận staff inactive bị từ chối; confirm/completion thuộc C4 |
-| KT23–KT25 | Search/phân trang, ES lỗi, khôi phục hai lần | C5 đạt trên local 05/12/2026 (xem đầu file); chưa nghiệm thu hosted |
-| KT26 | Snapshot người nhận/đổi khách | DB/RPC và PGlite đã kiểm; HTTP/UI/JWT đã có, chưa chạy đủ ca qua đó (C3) |
+| KT23–KT25 | Search/phân trang, ES lỗi, khôi phục hai lần | Đạt local 05/12/2026 (xem đầu file). Hosted 11/12/2026: KT23, KT24 đạt; KT25 đạt phần đồng bộ thêm/sửa/xóa, **chưa chạy reload hai lần trên hosted** (khóa loader hết hạn) |
+| KT26 | Snapshot người nhận/đổi khách | DB/RPC và PGlite đã kiểm; 11/12/2026: runner local đạt các ca qua BFF/JWT thật (chưa kiểm UI/hosted) |
 | KT27 | Rollback thao tác kho | PGlite và fault injection PostgreSQL 17.11 thật qua BFF/PostgREST: lỗi insert ledger trả 409, quantity trước/sau bằng 0 |
-| KT28 | Xuất thủ công cạnh tranh confirm và key khác nội dung | PostgreSQL cô lập đã kiểm OUT/confirm hai thứ tự và key khác nội dung; chưa kiểm ca này qua JWT/BFF/UI |
+| KT28 | Xuất thủ công cạnh tranh confirm và key khác nội dung | PostgreSQL cô lập đã kiểm OUT/confirm hai thứ tự và key khác nội dung; 11/12/2026: runner local đạt các ca qua BFF/JWT thật (chưa kiểm UI/hosted) |
 
 Không đánh dấu ca đạt toàn bộ khi mới có phần nền. C6 phải chạy **riêng từng ca KT01–KT28** theo nguồn, không chỉ báo nhóm ở bảng này.
 
@@ -122,6 +122,20 @@ Lệnh `node scripts/verify-sales-supabase-local.mjs`, Supabase local trên Podm
 
 Cùng ngày, một phiên kiểm tra độc lập chạy lại runner và bấm thử `/internal/sales` (CRUD bốn nhóm, kho, lịch sử). Phát hiện và đã sửa: lỗi nhập không nêu trường, lọc ngày kho theo UTC, nút trang sau ở đúng 20 dòng, lỗi mạng tiếng Anh, script seed trên Podman, thiếu index `orders(placed_at,id)`, danh sách bốn nhóm không trả `total`. Sau sửa, runner đạt **71/71**. Chưa kiểm hosted.
 
+## Ca đơn hàng qua BFF — 11/12/2026
+
+Lệnh `node scripts/verify-sales-supabase-local.mjs` (Supabase local, 17 migration, JWT thật, dữ liệu giả). Thêm `verifyOrderCases`: KT06–KT19, KT26, KT28 qua BFF; tồn và sổ kho đọc thẳng PostgreSQL. **Expected:** mọi ca đạt. **Actual:** **113/113** đạt. Ghi chú: KT11/KT18/KT28 gửi song song qua BFF; bằng chứng cạnh tranh hai backend PostgreSQL vẫn là mục 30/11. KT19 gây lỗi bằng trigger tạm theo `order_id`, đã gỡ sau ca. KT26 "kiểm tra trước khi lưu" là bước UI, chưa kiểm. Chưa chạy trên hosted.
+
+## Tìm kiếm trên hosted — 11/12/2026
+
+Lệnh `node --env-file=data/local-dev/demo-hosted.env scripts/verify-sales-search-hosted.mjs`: Supabase `shopbase-demo`, Elastic Cloud Serverless, BFF đã deploy `shop-base-demo.vercel.app`, tài khoản staff demo. **Expected:** mọi ca đạt. **Actual:** **20/20**.
+
+- KT23 qua BFF đã deploy: SKU chính xác lên đầu; tên có dấu và không dấu tìm cùng sản phẩm; 3 trang × 1 kết quả không trùng; điện thoại dạng `0…` và `+84…` ra cùng khách; mã đơn chính xác lên đầu và mở được chi tiết; từ khóa không tồn tại trả rỗng rõ ràng; không đăng nhập bị 401.
+- KT24: Serverless không tắt được, nên BFF chạy trên máy và worker được trỏ tới địa chỉ ES không tồn tại, **database vẫn là hosted**. Tìm kiếm trả `503 SEARCH_UNAVAILABLE`; đơn vẫn tạo và xác nhận được; lần đồng bộ lỗi được ghi `ES_UNAVAILABLE`, sự kiện giữ trong hàng đợi; khi ES dùng lại được thì gửi lại và đơn tìm thấy.
+- KT25 (phần đồng bộ): thêm, sửa, xóa khách và xóa đơn nháp, sau đồng bộ thì index khớp số bản ghi database (3/1/2), không còn bản đã xóa, đơn đã xác nhận giữ lịch sử. **Chưa chạy `reload` hai lần trên hosted**: khóa loader (hạn 1 ngày) đã hết, cần tạo khóa mới trên Elastic Cloud.
+- Serverless cần vài giây sau đồng bộ mới tìm thấy tài liệu mới; script chờ 5 giây.
+- Dữ liệu để lại: một đơn `KTH…-B` đã hủy (sổ kho không xóa được); tồn demo trở về như trước (AM17=12).
+
 ## Cổng nghiệm thu tích hợp C1/C2 còn lại
 
 - Auth/JWT/PostgREST allow/deny, role và DML đã chạy trên Supabase local thật; chưa cấu hình hosted dev endpoint và không dùng production.
@@ -177,7 +191,7 @@ Container validation riêng được dừng sau kiểm thử; không xóa dữ l
 | KT18 | Hai đơn A=4 tranh tồn A=5 chỉ một thành công | PG hai backend thật, quan sát pg_blocking_pids; tồn cuối 1, đơn thua giữ DRAFT/không SALE |
 | KT19 | Ghi SALE/CANCEL lỗi không lưu một phần | PG fault injection: tồn/trạng thái/ledger/receipt rollback; retry cùng key thành công một lần |
 | KT21–KT22 | Không xóa dữ liệu tham chiếu; xóa nháp nguyên tử; inactive và ngừng kho được kiểm | PGlite FK/xóa/active đạt; PG hai thứ tự create-draft/deactivate-warehouse, không tạo nháp tại kho ngừng |
-| KT28 | OUT=4 và confirm A=4 tranh tồn A=5, cùng key khác lượng xung đột | PG kiểm cả hai thứ tự với lock wait thật; chỉ một giảm tồn, cuối 1; key khác nội dung bị từ chối |
+| KT28 | OUT=4 và confirm A=4 tranh tồn A=5, cùng key khác lượng xung đột | PG kiểm cả hai thứ tự với lock wait thật; chỉ một giảm tồn, cuối 1; key khác nội dung bị từ chối; 11/12/2026: runner local đạt các ca qua BFF/JWT thật (chưa kiểm UI/hosted) |
 | Quyền/RLS | Chỉ manager/sales ghi đơn; warehouse đọc; outsider/inactive/anon không ghi; private helpers/receipts không lộ | PGlite và PG đạt; thử cấp SELECT tạm trong transaction vẫn đọc 0 dòng nhờ RLS, sau đó rollback grants |
 
 Các nhóm trên ghi phần DB đã kiểm, **không đóng toàn bộ ca nghiệm thu ứng dụng**.
