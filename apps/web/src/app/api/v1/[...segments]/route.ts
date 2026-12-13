@@ -12,6 +12,7 @@ import { createCatalogFallbackSearch } from '../../../../server/catalog/fallback
 import { createCommerceHandler, isCommercePath } from '../../../../server/commerce/http';
 import { commerceRpc } from '../../../../server/commerce/supabase';
 import { marketplaceSearch } from '../../../../server/commerce/elasticsearch';
+import { createMarketplaceFallbackSearch } from '../../../../server/commerce/fallback';
 import { uploadImage } from '../../../../server/commerce/images';
 import { createChatHandler, isChatPath } from '../../../../server/chat/http';
 import { chatRpc } from '../../../../server/chat/supabase';
@@ -34,7 +35,8 @@ const catalogSearch = {
   },
 };
 const catalog = createCatalogHandler({ repository: catalogRepository, search: catalogSearch, presentation: catalogPresentation, present: presentProducts, appOrigin: () => readConfig().APP_ORIGIN });
-const commerce = createCommerceHandler({authenticate,rpc:commerceRpc,search:marketplaceSearch,appOrigin:()=>readConfig().APP_ORIGIN});
+const marketplaceFallbackSearch = createMarketplaceFallbackSearch(commerceRpc);
+const commerce = createCommerceHandler({authenticate,rpc:commerceRpc,search:input=>marketplaceSearch(input).catch(()=>marketplaceFallbackSearch(input)),appOrigin:()=>readConfig().APP_ORIGIN});
 const chat = createChatHandler({authenticate,rpc:chatRpc,appOrigin:()=>readConfig().APP_ORIGIN});
 const sales = createSalesHandler({authenticate,rpc:salesRpc,search:salesSearch,appOrigin:()=>readConfig().APP_ORIGIN});
 const handle = async (request: Request) => {

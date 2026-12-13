@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import ProductCard from '../components/ui/ProductCard';
 import { catalogRequest, displayProduct } from '../catalog/api';
+import { shopProduct } from '../commerce/api';
 import SearchBox from '../components/ui/SearchBox';
 import CatalogSelect from '../components/ui/CatalogSelect';
 import { useLanguage, useText } from '../locale/useLanguage';
@@ -23,6 +24,7 @@ export default function Home() {
   const [categories, setCategories] = useState([]);
   const [products, setProducts] = useState([]);
   const [result, setResult] = useState(null);
+  const [shops, setShops] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -42,6 +44,15 @@ export default function Home() {
       .finally(() => {if(!controller.signal.aborted) setLoading(false);});
     return () => controller.abort();
   }, [appliedQuery, category, sort, page, after, retry, usingSearch, language]);
+  useEffect(() => {
+    setShops(null);
+    if (!appliedQuery.trim()) return undefined;
+    const controller = new AbortController();
+    catalogRequest('marketplace/search', {q: appliedQuery, category, sort: sort === 'rating' ? '' : sort}, controller.signal)
+      .then(data => setShops({items: data.items.map(shopProduct), total: data.total}))
+      .catch(() => {}); // Extra section: the catalog results below still show their own error.
+    return () => controller.abort();
+  }, [appliedQuery, category, sort, retry]);
   useEffect(() => {
     if (location.hash === '#products') document.getElementById('products')?.scrollIntoView();
   }, [location.hash]);
@@ -75,9 +86,15 @@ export default function Home() {
       <CatalogSelect id="catalog-sort" label={t("Sắp xếp")} value={sort}
         options={[{value: 'relevance', label: t("Phù hợp")}, {value: 'price_asc', label: t("Giá tăng dần")}, {value: 'price_desc', label: t("Giá giảm dần")}, {value: 'rating', label: t("Đánh giá cao")}]}
         onChange={value => navigateCatalog({sort: value})} />
-      <span className="catalog-result-count" role="status">{loading ? t("Đang tải...") : result ? `${result.total.toLocaleString(language === 'en' ? 'en-US' : 'vi-VN')} ${language === 'en' ? 'products' : 'sản phẩm'}` : ''}</span>
+      <span className="catalog-result-count" role="status">{loading ? t("Đang tải...") : result ? `${(result.total + (shops?.total || 0)).toLocaleString(language === 'en' ? 'en-US' : 'vi-VN')} ${language === 'en' ? 'products' : 'sản phẩm'}` : ''}</span>
     </div>
     {error && <div className="alert alert-error" role="alert"><p>{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>{t("Thử lại")}</button></div>}
+    {shops?.total > 0 && page === 1 && <section className="home-shop-results" aria-labelledby="home-shop-title">
+      <h2 id="home-shop-title">{t("Sản phẩm từ các shop")}</h2>
+      <div className="product-grid grid grid-4-cols">{shops.items.slice(0, 8).map(product => <ProductCard key={product.id} product={product} returnTo={returnTo} />)}</div>
+      {shops.total > 8 && <Link className="button-outline" to={`/marketplace?${new URLSearchParams({q: appliedQuery, ...(category && {category})})}`}>{t("Xem tất cả sản phẩm từ các shop")} ({shops.total})</Link>}
+      <h2>{t("Sản phẩm trong catalog")}</h2>
+    </section>}
     <div id="products" className="product-grid grid grid-4-cols" aria-label={t("Sản phẩm")} aria-busy={loading}>
       {!loading && products.map(product => <ProductCard key={product.id} product={product} returnTo={returnTo} />)}
     </div>
