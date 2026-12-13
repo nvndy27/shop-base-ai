@@ -120,7 +120,9 @@ async function main() {
   }
   const down = await search('products', 'demo', '', local);
   check('KT24 search reports a service error, not an empty result', down.status === 503 && down.data.error?.code === 'SEARCH_UNAVAILABLE', `HTTP ${down.status} ${down.data.error?.code}`);
-  const during = (await http(local, 'orders', { method: 'POST', body: { request_key: randomUUID(), code: `${tag}-B`, customer_id: customer.id, warehouse_id: warehouse.id, items: [{ product_id: kettle.id, quantity: 1 }] } })).data;
+  const saved = await http(local, 'orders', { method: 'POST', body: { request_key: randomUUID(), code: `${tag}-B`, customer_id: customer.id, warehouse_id: warehouse.id, items: [{ product_id: kettle.id, quantity: 1 }] } });
+  if (saved.status !== 201) throw new Error(`KT24 order create during the outage failed: HTTP ${saved.status}`);
+  const during = saved.data;
   cleanup.push(during.id);
   const confirmed = await http(local, `orders/${during.id}/confirm`, { method: 'POST', body: { request_key: randomUUID() } });
   check('KT24 order is created and confirmed in the database during the outage', confirmed.status === 200 && confirmed.data.status === 'CONFIRMED', `HTTP ${confirmed.status} ${confirmed.data.status}`);

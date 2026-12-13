@@ -86,7 +86,7 @@ export default function Home() {
       <CatalogSelect id="catalog-sort" label={t("Sắp xếp")} value={sort}
         options={[{value: 'relevance', label: t("Phù hợp")}, {value: 'price_asc', label: t("Giá tăng dần")}, {value: 'price_desc', label: t("Giá giảm dần")}, {value: 'rating', label: t("Đánh giá cao")}]}
         onChange={value => navigateCatalog({sort: value})} />
-      <span className="catalog-result-count" role="status">{loading ? t("Đang tải...") : result ? `${(result.total + (shops?.total || 0)).toLocaleString(language === 'en' ? 'en-US' : 'vi-VN')} ${language === 'en' ? 'products' : 'sản phẩm'}` : ''}</span>
+      <span className="catalog-result-count" role="status">{loading ? t("Đang tải...") : result ? `${(result.total + (page === 1 ? shops?.total || 0 : 0)).toLocaleString(language === 'en' ? 'en-US' : 'vi-VN')} ${language === 'en' ? 'products' : 'sản phẩm'}` : ''}</span>
     </div>
     {error && <div className="alert alert-error" role="alert"><p>{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>{t("Thử lại")}</button></div>}
     {shops?.total > 0 && page === 1 && <section className="home-shop-results" aria-labelledby="home-shop-title">

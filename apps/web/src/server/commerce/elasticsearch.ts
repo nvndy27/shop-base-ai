@@ -28,5 +28,9 @@ export async function marketplaceSearch(input:unknown){
     });
     const parsed=response.parse(data);if(parsed.timed_out)throw new Error('Search timeout');
     return {ids:parsed.hits.hits.map(h=>h._id),total:parsed.hits.total.value};
-  }catch{throw new AppError(503,'SEARCH_UNAVAILABLE','Tìm kiếm shop tạm thời không khả dụng.');}
+  }catch(error){
+    // Callers fall back to the database, so this is the only trace of a broken index. No key file means fallback on purpose.
+    if(process.env.ELASTIC_MARKETPLACE_SEARCH_KEY_FILE)console.error('marketplace_search_failed',error instanceof Error?error.message.slice(0,200):'unknown');
+    throw new AppError(503,'SEARCH_UNAVAILABLE','Tìm kiếm shop tạm thời không khả dụng.');
+  }
 }
