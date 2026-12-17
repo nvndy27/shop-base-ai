@@ -9,6 +9,10 @@ import './ShopAccount.css';
 const api = createApi(client);
 const statuses = { pending: 'Chờ duyệt', active: 'Đã duyệt', rejected: 'Bị từ chối', suspended: 'Tạm ngưng', closed: 'Đã đóng' };
 
+// Vietnamese name -> URL slug matching the server rule [a-z0-9]+(-[a-z0-9]+)*, max 60.
+const toSlug = text => text.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd')
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '');
+
 export default function ShopAccount() {
   const location = useLocation();
   const [shops, setShops] = useState(null);
@@ -16,6 +20,7 @@ export default function ShopAccount() {
   const [revision, setRevision] = useState(0);
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
+  const [slugEdited, setSlugEdited] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState(null);
   useEffect(() => {
@@ -42,6 +47,7 @@ export default function ShopAccount() {
       setNotice({ success: true, text: 'Đã gửi đăng ký shop. Hồ sơ đang chờ duyệt trước khi bạn có thể bán hàng.' });
       setName('');
       setSlug('');
+      setSlugEdited(false);
       setRevision(value => value + 1);
     } catch (failure) { setNotice({ success: false, text: authMessage(failure) }); }
     finally { setSaving(false); }
@@ -58,8 +64,8 @@ export default function ShopAccount() {
     <details open={location.hash === '#shop' || shops?.length === 0}>
       <summary>Đăng ký shop mới</summary>
       <form onSubmit={apply}>
-        <div><label htmlFor="shop-name">Tên shop</label><input id="shop-name" value={name} onChange={event => setName(event.target.value)} maxLength={100} required disabled={saving} placeholder="Tên cửa hàng của bạn" /></div>
-        <div><label htmlFor="shop-slug">Tên đường dẫn</label><input id="shop-slug" value={slug} onChange={event => setSlug(event.target.value)} minLength={3} maxLength={60} pattern="[a-z0-9]+(-[a-z0-9]+)*" required disabled={saving} placeholder="vi-du-shop" aria-describedby="shop-slug-hint" /><p id="shop-slug-hint">3–60 ký tự: chữ thường không dấu, số và dấu gạch nối.</p></div>
+        <div><label htmlFor="shop-name">Tên shop</label><input id="shop-name" value={name} onChange={event => { setName(event.target.value); if (!slugEdited) setSlug(toSlug(event.target.value)); }} maxLength={100} required disabled={saving} placeholder="Ví dụ: Cửa hàng An Phát" /></div>
+        <div><label htmlFor="shop-slug">Đường dẫn shop (tự tạo từ tên, có thể sửa)</label><input id="shop-slug" value={slug} onChange={event => { setSlugEdited(true); setSlug(event.target.value); }} minLength={3} maxLength={60} pattern="[a-z0-9]+(-[a-z0-9]+)*" required disabled={saving} placeholder="cua-hang-an-phat" aria-describedby="shop-slug-hint" /><p id="shop-slug-hint">Dùng làm địa chỉ shop. 3–60 ký tự: chữ thường không dấu, số và dấu gạch nối.</p></div>
         <button className="button-primary" disabled={saving} type="submit">{saving ? 'Đang gửi...' : 'Gửi đăng ký shop'}</button>
       </form>
     </details>

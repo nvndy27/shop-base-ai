@@ -76,6 +76,8 @@
 .internal-sales__notice { background: color-mix(in srgb, var(--success) 12%, var(--surface)); color: var(--success); }
 
 .internal-sales__grid { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: var(--spacing-16); align-items: start; }
+/* Without the form column the list would sit in the 340px track and leave the rest empty. */
+.internal-sales__grid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
 .internal-sales__inventory { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--spacing-16); }
 .internal-sales__inventory > .internal-sales__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .internal-sales__panel {
